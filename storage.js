@@ -69,7 +69,7 @@ const SpaceStorage = (() => {
       pending = false;
       await localWrite({ state, revision, pending, conflict });
       status('Сохранено на устройстве и сервере');
-    } catch { status('Сохранено на устройстве · офлайн'); }
+    } catch { status(cloud ? 'На устройстве сохранено · облачный обмен недоступен' : 'Сохранено на устройстве · офлайн'); }
   }
 
   async function init(defaultState, onStatus) {
@@ -98,7 +98,7 @@ const SpaceStorage = (() => {
           pending = true;
           await syncRemote();
         }
-      } catch { status('Сохранение на устройстве · офлайн'); }
+      } catch { status(cloud ? 'На устройстве · облачная база недоступна' : 'Сохранение на устройстве · офлайн'); }
     } else { status('Сохранение на устройстве'); }
     await localWrite({ state, revision, pending, conflict });
     return state;
@@ -134,7 +134,7 @@ const SpaceStorage = (() => {
           }
         }
         status('Сохранено на устройстве и сервере');
-      } catch { status('Сохранено на устройстве · офлайн'); }
+      } catch { status(cloud ? 'На устройстве · облачный обмен недоступен' : 'Сохранено на устройстве · офлайн'); }
     }
     return state;
   }
