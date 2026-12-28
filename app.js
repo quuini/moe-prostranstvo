@@ -9,7 +9,7 @@ function dateKey(date) { return `${date.getFullYear()}-${String(date.getMonth()+
 function fromDate(value) { const [y,m,d] = String(value).split('-').map(Number); return new Date(y,m-1,d); }
 function formatDate(value) { return value ? fromDate(value).toLocaleDateString('ru-RU',{day:'numeric',month:'long'}) : 'Без даты'; }
 const money = value => new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(Number(value)||0);
-const plain = html => { const node = document.createElement('div'); node.innerHTML = sanitize(html || ''); return (node.textContent || '').replace(/\[\[(?:media:[a-zA-Z0-9_-]+|check:[01])\]\]/g,''); };
+const plain = html => { const node = document.createElement('div'); node.innerHTML = sanitize(html || ''); return (node.textContent || '').replace(/\[\[(?:media:[a-zA-Z0-9_-]+(?::\d{1,3})?|check:[01])\]\]/g,''); };
 const linksAllowed = /^(https?:|mailto:)/i;
 function sanitize(html) {
   const tree = new DOMParser().parseFromString(String(html || ''),'text/html');
@@ -125,8 +125,10 @@ function tagHTML(tags=[]) { return tags.map(tag => `<button class="tag" data-act
 function star(record) { return `<button class="star ${record.favorite?'selected':''}" data-action="favorite" data-id="${esc(record.id)}" aria-label="${record.favorite?'Убрать из избранного':'В избранное'}">${record.favorite?'★':'☆'}</button>`; }
 function recordPreview(record) { return plain(record.content || '') || record.description || record.url || ''; }
 function recordCard(record, options={}) {
+  const photos=record.type==='note'?(record.files||[]).filter(file=>fileKind(file)==='image'):[];
+  const thumbnails=photos.length?`<div class="note-card-photos" data-action="edit" data-id="${esc(record.id)}">${photos.slice(0,3).map(file=>`<img src="${esc(file.data)}" alt="${esc(file.name)}" loading="lazy">`).join('')}${photos.length>3?`<small>+ ${photos.length-3}</small>`:''}</div>`:'';
   const meta = typeMeta[record.type];
-  return `<article class="record-card ${options.className||''}"><div class="card-top"><span class="badge">${esc(folderName(record.folderId)||meta[0])}</span><div class="record-actions">${record.pinned?'📌':''}${star(record)}<button data-action="edit" data-id="${esc(record.id)}" title="Открыть">⋯</button></div></div><h3 data-action="edit" data-id="${esc(record.id)}">${esc(record.title)}</h3>${recordPreview(record)?`<div class="record-preview" data-action="edit" data-id="${esc(record.id)}">${esc(recordPreview(record))}</div>`:''}${options.body||''}<div class="card-bottom">${tagHTML(record.tags)}<small>${esc(record.date?formatDate(record.date):formatDate(updated(record)))}</small></div></article>`;
+  return `<article class="record-card ${options.className||''}"><div class="card-top"><span class="badge">${esc(folderName(record.folderId)||meta[0])}</span><div class="record-actions">${record.pinned?'📌':''}${star(record)}<button data-action="edit" data-id="${esc(record.id)}" title="Открыть">⋯</button></div></div><h3 data-action="edit" data-id="${esc(record.id)}">${esc(record.title)}</h3>${thumbnails}${recordPreview(record)?`<div class="record-preview" data-action="edit" data-id="${esc(record.id)}">${esc(recordPreview(record))}</div>`:''}${options.body||''}<div class="card-bottom">${tagHTML(record.tags)}<small>${esc(record.date?formatDate(record.date):formatDate(updated(record)))}</small></div></article>`;
 }
 function recordRow(record,detail='') { return `<div class="entry-line"><span class="panel-icon">${typeMeta[record.type][1]}</span><div class="item-main" data-action="edit" data-id="${esc(record.id)}"><strong>${esc(record.title)}</strong><small>${esc(detail || typeMeta[record.type][0])}</small></div>${star(record)}</div>`; }
 function cardGrid(list, message, type) { return list.length?`<div class="card-grid">${list.map(record => recordCard(record)).join('')}</div>`:empty(message,type); }
@@ -361,7 +363,7 @@ function openEditor(type,id='',opts={}){
   renderFormFiles();renderFormLinks();prepareNoteEditor();
   $('#record-form').addEventListener('submit',event=>{event.preventDefault();commitDraft(true);});
   $('#record-form').addEventListener('input',event=>{if(event.target.id==='attachment-input'||event.target.id==='link-choice'||event.target.id==='editor-color')return;markDirty();});
-  $('#attachment-input').addEventListener('change',readFiles);
+  if(!$('#rich-editor'))$('#attachment-input').addEventListener('change',readFiles);
   $('#link-choice').addEventListener('change',event=>{if(event.target.value&&!formLinkedIds.includes(event.target.value)){formLinkedIds.push(event.target.value);event.target.selectedOptions[0].remove();event.target.value='';renderFormLinks();markDirty();}});
   if($('#editor-color'))$('#editor-color').addEventListener('change',event=>{document.execCommand('foreColor',false,event.target.value);markDirty();});
   if(!existing){if(optionalTitle&&$('#rich-editor'))$('#rich-editor').focus();else $('#field-title').focus();}
