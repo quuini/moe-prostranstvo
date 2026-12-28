@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru" data-storage="cloud">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5eb">
+  <title>Моё пространство</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#home" aria-label="Моё пространство, главная"><span class="brand-mark">❋</span><span>Моё<br><strong>пространство</strong></span></a>
+      <button class="primary new-button" data-action="add"><span>＋</span> Новая запись</button>
+      <div class="nav-caption">МОЁ ПРОСТРАНСТВО</div>
+      <nav id="navigation" aria-label="Разделы приложения"></nav>
+      <div class="side-bottom"><button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span> Настройки</button><button class="nav-item" data-page="trash"><span class="nav-icon">♧</span> Корзина</button><div class="storage-info"><span class="status-dot"></span><span id="storage-status">Открываем хранилище…</span></div></div>
+    </aside>
+    <main class="workspace" id="workspace">
+      <header class="topbar"><button class="icon-button mobile-menu" data-action="menu" aria-label="Меню">☰</button><span class="breadcrumb" id="breadcrumb">Моё пространство / Главная</span><button class="search-trigger" data-action="search"><span>⌕</span><span>Поиск по всему пространству</span><kbd>Ctrl K</kbd></button><button class="icon-button notification-button" data-page="notifications" aria-label="Уведомления">♧<span class="notification-dot" id="notification-dot" hidden></span></button><button class="avatar" data-page="settings" title="Настройки">М</button></header>
+      <section id="content" class="page" aria-live="polite"></section>
+    </main>
+  </div>
+  <dialog id="modal"><div class="modal-head"><h2 id="modal-title"></h2><button class="icon-button" data-action="close" aria-label="Закрыть">✕</button></div><div id="modal-body"></div></dialog>
+  <div id="toast" role="status" class="toast" hidden></div>
+  <input id="import-input" type="file" accept=".json,application/json" hidden>
+  <script src="vendor/supabase.js"></script>
+  <script src="cloud-config.js"></script>
+  <script src="cloud.js"></script>
+  <script src="storage.js"></script>
+  <script src="app.js"></script>
+  <script src="install.js"></script>
+</body>
+</html>
