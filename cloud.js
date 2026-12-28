@@ -93,9 +93,35 @@ const SpaceCloud = (() => {
       throw error;
     } finally {clearTimeout(timer);}
   }
+  // Keep the stored data lossless while reducing the size of large snapshots.
+  async function packState(state) {
+    if(typeof CompressionStream==='undefined') return state;
+    const json=JSON.stringify(state);
+    if(json.length<131072) return state;
+    try {
+      const stream=new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
+      const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+      let binary='';
+      for(let i=0;i<bytes.length;i+=32768)
+        binary+=String.fromCharCode(...bytes.subarray(i,i+32768));
+      const data=btoa(binary);
+      return data.length<json.length*0.9 ? {__spaceEncoding:'gzip-base64-v1',data} : state;
+    } catch { return state; }
+  }
+  async function unpackState(state) {
+    if(state?.__spaceEncoding!=='gzip-base64-v1') return state;
+    if(typeof DecompressionStream==='undefined')
+      throw new Error('Для открытия облачной копии нужен обновлённый браузер.');
+    try {
+      const binary=atob(state.data);
+      const bytes=Uint8Array.from(binary,character=>character.charCodeAt(0));
+      const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return JSON.parse(await new Response(stream).text());
+    } catch { throw new Error('Не удалось прочитать сжатую копию. Данные устройства сохранены.'); }
+  }
   async function read() {
     const {row}=await snapshots('GET');
-    return row || { revision:0, state:null };
+    return row ? {...row,state:await unpackState(row.state)} : { revision:0, state:null };
   }
   async function readRevision() {
     const {row}=await snapshots('GET',{revisionOnly:true});
@@ -104,9 +130,10 @@ const SpaceCloud = (() => {
 
   async function write(revision, state) {
     const next = revision + 1;
+    const packed=await packState(state);
     const result=revision===0
-      ? await snapshots('POST',{}, {user_id:user.id,revision:next,state})
-      : await snapshots('PATCH',{revision}, {revision:next,state});
+      ? await snapshots('POST',{}, {user_id:user.id,revision:next,state:packed})
+      : await snapshots('PATCH',{revision}, {revision:next,state:packed});
     if(result.conflict || !result.row) return {conflict:true};
     return {revision:result.row.revision};
   }
