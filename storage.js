@@ -9,6 +9,7 @@ const SpaceStorage = (() => {
   let revision = 0;
   let pending = false;
   let conflict = false;
+  let generation = 0;
   let state;
   let statusCallback = () => {};
 
@@ -62,13 +63,15 @@ const SpaceStorage = (() => {
 
   async function syncRemote() {
     if (localOnly || conflict || !pending) return;
+    const sentGeneration = generation;
+    const sentState = state;
     try {
       let result;
-      if (cloud) result = await cloud.write(revision, state);
+      if (cloud) result = await cloud.write(revision, sentState);
       else {
         const response = await fetch('/api/state', {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ revision, state })
+          body: JSON.stringify({ revision, state: sentState })
         });
         if (response.status === 409) result = { conflict: true };
         else {
@@ -84,9 +87,9 @@ const SpaceStorage = (() => {
       }
       revision = result.revision;
       server = true;
-      pending = false;
+      pending = generation !== sentGeneration;
       await localWrite({ state, revision, pending, conflict });
-      status('Сохранено на устройстве и сервере');
+      status(pending ? 'На устройстве сохранено · ожидает обмена' : 'Сохранено на устройстве и сервере');
     } catch { status(cloud ? 'На устройстве сохранено · облачный обмен недоступен' : 'Сохранено на устройстве · офлайн'); }
   }
 
@@ -125,10 +128,14 @@ const SpaceStorage = (() => {
 
   function save(nextState) {
     const snapshot = structuredClone(nextState);
+    generation++;
+    state = snapshot;
+    pending = !localOnly;
+    // Start the device write immediately, even while a cloud request is in flight.
+    const persisted = localWrite({ state, revision, pending, conflict });
+    persisted.catch(() => {});
     writeQueue = writeQueue.catch(() => {}).then(async () => {
-      state = snapshot;
-      pending = !localOnly;
-      await localWrite({ state, revision, pending, conflict });
+      await persisted;
       status(conflict ? 'Конфликт — локальная копия сохранена' : 'Сохранено на устройстве');
       await syncRemote();
     });
@@ -137,23 +144,26 @@ const SpaceStorage = (() => {
 
   async function performSync(canApply = () => true) {
     if (localOnly || conflict) return state;
+    const startedGeneration = generation;
+    const stillCurrent = () => startedGeneration === generation && canApply();
     if (pending) await syncRemote();
     else {
       try {
         const remote = await remoteRead();
+        if (startedGeneration !== generation) return state;
         server = true;
         if (remote.revision !== revision && hasRecords(state) && !hasRecords(remote.state)) {
           await holdConflict();
           return state;
         }
-        if (remote.state && remote.revision !== revision && canApply()) {
+        if (remote.state && remote.revision !== revision && stillCurrent()) {
           const previous = { state, revision, pending, conflict };
           await backup('Перед получением облачной версии');
-          if (!canApply()) return state;
+          if (!stillCurrent()) return state;
           state = remote.state;
           revision = remote.revision;
           await localWrite({ state, revision, pending, conflict });
-          if (!canApply()) {
+          if (!stillCurrent() && startedGeneration === generation) {
             ({ state, revision, pending, conflict } = previous);
             await localWrite(previous);
           }

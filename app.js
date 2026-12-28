@@ -368,6 +368,9 @@ function openEditor(type,id='',opts={}){
 }
 
 function markDirty(){editorDirty=true;clearTimeout(autosaveTimer);if($('#record-form'))$('#draft-status').textContent='Есть изменения';autosaveTimer=setTimeout(()=>{if(modal.open&&$('#record-form')&&editorDirty)commitDraft(false);},1000);}
+function flushDraft(){if(modal.open&&$('#record-form')&&editorDirty)commitDraft(false);}
+window.addEventListener('pagehide',flushDraft);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushDraft();});
 function renderFormFiles(){const target=$('#form-files');if(!target)return;target.innerHTML=formFiles.map(file=>`<span class="file-link">${esc(file.name)} <button type="button" data-action="remove-file" data-id="${esc(file.id)}" title="Убрать">×</button></span>`).join('');}
 function renderFormLinks(){const target=$('#form-links');if(!target)return;target.innerHTML=formLinkedIds.map(id=>`<span class="file-link">${esc(getRecord(id)?.title||'Удалённый материал')} <button type="button" data-action="remove-link" data-id="${esc(id)}">×</button></span>`).join('');}
 async function readFiles(event){
