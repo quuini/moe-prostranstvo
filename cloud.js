@@ -3,11 +3,14 @@ const SpaceCloud = (() => {
   const config = window.SPACE_CLOUD_CONFIG;
   const client = window.supabase.createClient(config.url, config.publishableKey);
   let user;
+  let session;
+  client.auth.onAuthStateChange((_event, next) => { session=next; });
 
   async function ready() {
     const result = await client.auth.getSession();
     if (result.error) throw result.error;
-    user = result.data.session?.user;
+    session=result.data.session;
+    user = session?.user;
     if (user) return;
     await new Promise(resolve => {
       const dialog = document.createElement('dialog');
@@ -38,7 +41,8 @@ const SpaceCloud = (() => {
             message.textContent = 'Проверь почту и подтверди регистрацию, затем войди.';
             return;
           }
-          user = response.data.session.user;
+          session=response.data.session;
+          user = session.user;
           form.reset();
           dialog.close();
           dialog.remove();
@@ -53,28 +57,43 @@ const SpaceCloud = (() => {
     });
   }
 
+  // Use the current signed-in session for data requests without waiting on
+  // the client's background session queue.
+  async function snapshots(method, filters={}, body) {
+    if(!session?.access_token || !user) throw new Error('Войди в аккаунт заново.');
+    const url=new URL(config.url.replace(/\/$/,'')+'/rest/v1/space_snapshots');
+    url.searchParams.set('select','revision,state');
+    if(method!=='POST') url.searchParams.set('user_id','eq.'+user.id);
+    for(const [key,value] of Object.entries(filters)) url.searchParams.set(key,'eq.'+value);
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),10000);
+    try {
+      const response=await fetch(url,{
+        method, signal:controller.signal,
+        headers:{apikey:config.publishableKey,Authorization:'Bearer '+session.access_token,
+          'Content-Type':'application/json',Prefer:'return=representation'},
+        ...(body?{body:JSON.stringify(body)}:{})
+      });
+      const data=await response.json();
+      if(!response.ok) {
+        if(data.code==='23505') return {conflict:true};
+        throw new Error(data.message||'Облачный обмен не выполнен.');
+      }
+      return {row:Array.isArray(data)?data[0]:data};
+    } finally {clearTimeout(timer);}
+  }
   async function read() {
-    const { data, error } = await client.from('space_snapshots')
-      .select('revision,state').eq('user_id', user.id).maybeSingle();
-    if (error) throw error;
-    return data || { revision: 0, state: null };
+    const {row}=await snapshots('GET');
+    return row || { revision:0, state:null };
   }
 
   async function write(revision, state) {
     const next = revision + 1;
-    let response;
-    if (revision === 0) {
-      response = await client.from('space_snapshots')
-        .insert({ user_id: user.id, revision: next, state }).select('revision').single();
-      if (response.error?.code === '23505') return { conflict: true };
-    } else {
-      response = await client.from('space_snapshots')
-        .update({ revision: next, state }).eq('user_id', user.id).eq('revision', revision)
-        .select('revision').maybeSingle();
-      if (!response.error && !response.data) return { conflict: true };
-    }
-    if (response.error) throw response.error;
-    return { revision: response.data.revision };
+    const result=revision===0
+      ? await snapshots('POST',{}, {user_id:user.id,revision:next,state})
+      : await snapshots('PATCH',{revision}, {revision:next,state});
+    if(result.conflict || !result.row) return {conflict:true};
+    return {revision:result.row.revision};
   }
 
   async function signOut() {
