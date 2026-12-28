@@ -227,12 +227,24 @@ const SpaceStorage = (() => {
         const remote = await remoteRead();
         if (startedGeneration !== generation) return state;
         server = true;
+        const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+        if(remote.state && !same(state,remote.state) &&
+            ((!base && hasRecords(state)) || (base && !same(state,base)))) {
+          await holdConflict();
+          return state;
+        }
+        if(!remote.state && revision===0 && hasRecords(state)) {
+          pending=true;
+          await persist();
+          await syncRemote();
+          return state;
+        }
         if (remote.revision !== revision && hasRecords(state) && !hasRecords(remote.state)) {
           await holdConflict();
           return state;
         }
-        if (remote.state && remote.revision !== revision && stillCurrent()) {
-          const previous = { state, revision, pending, conflict };
+        if (remote.state && (remote.revision !== revision || !same(state,remote.state)) && stillCurrent()) {
+          const previous = { state, revision, pending, conflict, base };
           await backup('Перед получением облачной версии');
           if (!stillCurrent()) return state;
           state = remote.state;
@@ -240,8 +252,8 @@ const SpaceStorage = (() => {
           base = structuredClone(remote.state);
           await persist();
           if (!stillCurrent() && startedGeneration === generation) {
-            ({ state, revision, pending, conflict } = previous);
-            await localWrite(previous);
+            ({ state, revision, pending, conflict, base } = previous);
+            await persist();
           }
         }
         status('Сохранено на устройстве и сервере');
@@ -257,11 +269,24 @@ const SpaceStorage = (() => {
   function syncBoth() {
     const operation=writeQueue.catch(()=>{}).then(async()=>{
       if(localOnly) throw new Error('Для обмена открой опубликованную версию.');
-      if(!conflict) await performSync();
-      if(!conflict) return state;
       const remote=await remoteRead();
-      if(!remote.state) throw new Error('В облаке нет копии. Данные устройства сохранены.');
       const started=generation;
+      if(!remote.state) {
+        revision=remote.revision||0;
+        conflict=false;
+        pending=true;
+        await persist();
+        await syncRemote();
+        if(pending||conflict||!server) throw new Error('Не удалось отправить данные. Копия устройства сохранена.');
+        return state;
+      }
+      if(JSON.stringify(state)===JSON.stringify(remote.state)) {
+        revision=remote.revision;
+        base=structuredClone(remote.state);
+        pending=false;conflict=false;server=true;
+        await persist();
+        return state;
+      }
       await backup('Перед ручным объединением');
       if(started!==generation) throw new Error('Записи изменились. Повтори обмен.');
       let merged=mergeCopies(base,state,remote.state);
@@ -288,10 +313,12 @@ const SpaceStorage = (() => {
       revision=remote.revision;
       base=structuredClone(remote.state);
       conflict=false;
-      pending=true;
+      pending=JSON.stringify(merged)!==JSON.stringify(remote.state);
+      server=true;
       generation++;
       await persist();
-      await syncRemote();
+      if(pending) await syncRemote();
+      if(pending||conflict||!server) throw new Error('Обмен не завершён. Копия устройства сохранена.');
       return state;
     });
     writeQueue=operation.then(()=>undefined,()=>undefined);

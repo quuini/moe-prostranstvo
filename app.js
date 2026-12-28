@@ -669,7 +669,7 @@ async function runManualSync(){
     const value=await SpaceStorage.syncBoth();
     const info=SpaceStorage.info();
     if(value&&generation===saveGeneration&&!editorDirty){state=normalizeState(value);render();}
-    toast(info.conflict?'Обмен остановлен: записи изменились на обоих устройствах.':info.pending||!info.server?'Обмен не завершён. Данные сохранены на устройстве.':'Обмен завершён. Данные актуальны.');
+    toast(info.conflict?'Синхронизация остановлена. Данные сохранены на устройстве.':info.pending||!info.server?'Синхронизация не завершена. Данные сохранены на устройстве.':'✓ Синхронизация выполнена');
   }catch(error){toast(error.message||'Нет связи с облаком. Данные сохранены на устройстве.');}
   finally{
     manualSyncRunning=false;
@@ -689,6 +689,8 @@ async function refreshSpace() {
     if (next && canApply() && SpaceStorage.info().revision !== info.revision) {
       state = normalizeState(next);
       render();
+      if(SpaceStorage.info().server&&!SpaceStorage.info().pending&&!SpaceStorage.info().conflict)
+        toast('✓ Синхронизация выполнена · изменения получены');
     }
   } catch { /* The next refresh will retry. */ }
   finally { refreshingSpace = false; }
