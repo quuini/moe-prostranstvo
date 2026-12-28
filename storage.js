@@ -60,6 +60,15 @@ const SpaceStorage = (() => {
     if (!response.ok) throw new Error('Сервер недоступен');
     return response.json();
   }
+  async function initialRemoteRead() {
+    let timer;
+    try {
+      return await Promise.race([
+        remoteRead(),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Облако отвечает долго')), 5000); })
+      ]);
+    } finally { clearTimeout(timer); }
+  }
 
   async function syncRemote() {
     if (localOnly || conflict || !pending) return;
@@ -102,9 +111,15 @@ const SpaceStorage = (() => {
     revision = local?.revision || 0;
     pending = !!local?.pending;
     conflict = !!local?.conflict;
+    // Open the saved device copy immediately. Cloud exchange runs after the UI opens.
+    if (local && !localOnly) {
+      status(conflict ? 'Конфликт синхронизации — локальная копия сохранена' :
+        pending ? 'На устройстве сохранено · ожидает обмена' : 'Открыта копия устройства · проверяем облако');
+      return state;
+    }
     if (!localOnly) {
       try {
-        const remote = await remoteRead();
+        const remote = await initialRemoteRead();
         server = true;
         if (conflict || (local && pending && remote.revision !== revision) ||
             (local && remote.revision !== revision && hasRecords(state) && !hasRecords(remote.state))) {

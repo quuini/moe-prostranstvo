@@ -673,6 +673,7 @@ async function refreshSpace() {
 }
 window.addEventListener('online', refreshSpace);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSpace(); });
+setTimeout(refreshSpace, 1500);
 setInterval(refreshSpace, 30000);
 document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();showSearch();}});
 modal.addEventListener('cancel',event=>{event.preventDefault();closeModal();});
