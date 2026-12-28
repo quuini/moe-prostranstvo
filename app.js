@@ -669,7 +669,7 @@ async function runManualSync(){
     const value=await SpaceStorage.syncBoth();
     const info=SpaceStorage.info();
     if(value&&generation===saveGeneration&&!editorDirty){state=normalizeState(value);render();}
-    toast(info.conflict?'Синхронизация остановлена. Данные сохранены на устройстве.':info.pending||!info.server?'Синхронизация не завершена. Данные сохранены на устройстве.':'✓ Синхронизация выполнена');
+    toast(info.conflict?'Синхронизация остановлена. Данные сохранены на устройстве.':info.pending||!info.server?(info.lastError||'Синхронизация не завершена. Данные сохранены на устройстве.'):'✓ Синхронизация выполнена');
   }catch(error){toast(error.message||'Нет связи с облаком. Данные сохранены на устройстве.');}
   finally{
     manualSyncRunning=false;

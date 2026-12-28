@@ -6,6 +6,8 @@ const SpaceStorage = (() => {
   let database;
   let writeQueue = Promise.resolve();
   let server = false;
+  let lastError = '';
+  let retryAfter = 0;
   let revision = 0;
   let pending = false;
   let conflict = false;
@@ -80,9 +82,20 @@ const SpaceStorage = (() => {
   function status(message) {
     statusCallback(cloud?.demo ? message.replace('на устройстве и сервере', 'в локальной проверке') : message);
   }
+  async function withDeadline(operation) {
+    let timer;
+    try {
+      return await Promise.race([
+        operation,
+        new Promise((_,reject)=>{
+          timer=setTimeout(()=>reject(new Error('Облако долго не отвечает. Данные на устройстве сохранены. Попробуй ещё раз.')),12000);
+        })
+      ]);
+    } finally { clearTimeout(timer); }
+  }
 
   async function remoteRead() {
-    if (cloud) return cloud.read();
+    if (cloud) return withDeadline(cloud.read());
     const response = await fetch('/api/state', { cache: 'no-store' });
     if (!response.ok) throw new Error('Сервер недоступен');
     return response.json();
@@ -99,7 +112,7 @@ const SpaceStorage = (() => {
 
   async function cloudOrServerWrite(revision, sentState) {
       let result;
-      if (cloud) result = await cloud.write(revision, sentState);
+      if (cloud) result = await withDeadline(cloud.write(revision, sentState));
       else {
         const response = await fetch('/api/state', {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -154,10 +167,17 @@ const SpaceStorage = (() => {
       revision = result.revision;
       base = structuredClone(sentState);
       server = true;
+      lastError = '';
+      retryAfter = 0;
       pending = generation !== sentGeneration;
       await persist();
       status(pending ? 'На устройстве сохранено · ожидает обмена' : 'Сохранено на устройстве и сервере');
-    } catch { server=false; status(cloud ? 'На устройстве сохранено · облачный обмен недоступен' : 'Сохранено на устройстве · офлайн'); }
+    } catch (error) {
+      server=false;
+      lastError=error?.message||'Облако недоступно';
+      retryAfter=Date.now()+15000;
+      status(cloud ? 'На устройстве сохранено · облачный обмен недоступен' : 'Сохранено на устройстве · офлайн');
+    }
   }
 
   async function init(defaultState, onStatus) {
@@ -180,6 +200,7 @@ const SpaceStorage = (() => {
       try {
         const remote = await initialRemoteRead();
         server = true;
+        lastError = '';
         if (conflict || (local && pending && remote.revision !== revision) ||
             (local && remote.revision !== revision && hasRecords(state) && !hasRecords(remote.state))) {
           await holdConflict();
@@ -212,7 +233,7 @@ const SpaceStorage = (() => {
     writeQueue = writeQueue.catch(() => {}).then(async () => {
       await persisted;
       status(conflict ? 'Конфликт — локальная копия сохранена' : 'Сохранено на устройстве');
-      await syncRemote();
+      if(Date.now()>=retryAfter) await syncRemote();
     });
     return writeQueue;
   }
@@ -257,7 +278,11 @@ const SpaceStorage = (() => {
           }
         }
         status('Сохранено на устройстве и сервере');
-      } catch { server=false; status(cloud ? 'На устройстве · облачный обмен недоступен' : 'Сохранено на устройстве · офлайн'); }
+      } catch (error) {
+        server=false;
+        lastError=error?.message||'Облако недоступно';
+        status(cloud ? 'На устройстве · облачный обмен недоступен' : 'Сохранено на устройстве · офлайн');
+      }
     }
     return state;
   }
@@ -355,5 +380,5 @@ const SpaceStorage = (() => {
     if (pending || conflict) throw new Error('Облако не приняло копию. Локальные данные сохранены.');
   }
 
-  return { init, save, sync, syncBoth, getRemote, useRemote, useLocal, getRecovery, info: () => ({ server, cloud: !!cloud, demo: !!cloud?.demo, localOnly, conflict, revision, pending }) };
+  return { init, save, sync, syncBoth, getRemote, useRemote, useLocal, getRecovery, info: () => ({ server, lastError, cloud: !!cloud, demo: !!cloud?.demo, localOnly, conflict, revision, pending }) };
 })();
