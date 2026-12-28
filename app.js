@@ -647,7 +647,7 @@ document.addEventListener('click',event=>{
     case 'template-delete':if(confirm('Удалить шаблон?')){state.templates=state.templates.filter(item=>item.id!==id);save();showTemplates();}break;
     case 'export':exportData();break;
     case 'import':$('#import-input').click();break;
-    case 'sync':SpaceStorage.sync().then(value=>{if(value)state=normalizeState(value);toast(SpaceStorage.info().conflict?'Обнаружен конфликт данных':'Данные сохранены');render();}).catch(error=>toast(error.message));break;
+     case 'sync':SpaceStorage.sync().then(value=>{if(value)state=normalizeState(value);const info=SpaceStorage.info();toast(info.conflict?'Есть разные версии. Открой разрешение конфликта.':info.pending?'На устройстве сохранено · обмен ещё не завершён':'Обмен завершён');render();}).catch(error=>toast(error.message));break;
     case 'conflict':conflictDialog();break;
     case 'wellness-export':wellnessExport();break;
     case 'dismiss':{const record=getRecord(id);if(record){record.dismissed=true;save();}break;}

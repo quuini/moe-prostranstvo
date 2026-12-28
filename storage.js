@@ -11,6 +11,7 @@ const SpaceStorage = (() => {
   let conflict = false;
   let generation = 0;
   let state;
+  let base;
   let statusCallback = () => {};
 
   function open() {
@@ -43,6 +44,32 @@ const SpaceStorage = (() => {
   function hasRecords(value) {
     return !!value && ['records','folders','tags','templates','extraSections'].some(key => Array.isArray(value[key]) && value[key].length);
   }
+  // Merge independent edits against the last cloud copy. Conflicting edits
+  // remain available for the user to resolve.
+  function mergeCopies(original, local, remote) {
+    if (!original || !local || !remote) return null;
+    const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+    const merged = {};
+    for (const key of new Set([...Object.keys(original), ...Object.keys(local), ...Object.keys(remote)])) {
+      const before=original[key], mine=local[key], theirs=remote[key];
+      if (equal(mine,theirs) || equal(theirs,before)) merged[key]=mine;
+      else if (equal(mine,before)) merged[key]=theirs;
+      else if ([before,mine,theirs].every(Array.isArray) &&
+          [...before,...mine,...theirs].every(item=>item && typeof item.id==='string')) {
+        const maps=[before,mine,theirs].map(items=>new Map(items.map(item=>[item.id,item])));
+        const items=[];
+        for (const id of new Set([...maps[1].keys(),...maps[2].keys(),...maps[0].keys()])) {
+          const [old,ours,other]=maps.map(map=>map.get(id));
+          if (equal(ours,other) || equal(other,old)) { if(ours!==undefined)items.push(ours); }
+          else if(equal(ours,old)) { if(other!==undefined)items.push(other); }
+          else return null;
+        }
+        merged[key]=items;
+      } else return null;
+    }
+    return merged;
+  }
+  function persist() { return localWrite({ state, revision, pending, conflict, base }); }
   async function holdConflict() {
     conflict = true;
     pending = true;
@@ -70,11 +97,7 @@ const SpaceStorage = (() => {
     } finally { clearTimeout(timer); }
   }
 
-  async function syncRemote() {
-    if (localOnly || conflict || !pending) return;
-    const sentGeneration = generation;
-    const sentState = state;
-    try {
+  async function cloudOrServerWrite(revision, sentState) {
       let result;
       if (cloud) result = await cloud.write(revision, sentState);
       else {
@@ -88,16 +111,51 @@ const SpaceStorage = (() => {
           result = await response.json();
         }
       }
+      return result;
+  }
+  async function syncRemote() {
+    if (localOnly || conflict || !pending) return;
+    const sentGeneration = generation;
+    const sentState = state;
+    try {
+      const result = await cloudOrServerWrite(revision, sentState);
       if (result.conflict) {
+        const remote = await remoteRead();
+        const editing = typeof editorDirty !== 'undefined' && editorDirty;
+        const merged = !editing && generation===sentGeneration ? mergeCopies(base, state, remote.state) : null;
+        if (merged) {
+          base = structuredClone(remote.state);
+          revision = remote.revision;
+          state = merged;
+          generation++;
+          if (typeof window!=='undefined') {
+            window.dispatchEvent(new CustomEvent('space-sync', { detail: structuredClone(state) }));
+          }
+          await persist();
+          // Retry once against the newer revision; another collision is retained.
+          const mergeGeneration = generation;
+          const mergedState = state;
+          const mergedResult = await cloudOrServerWrite(revision, mergedState);
+          if (!mergedResult.conflict) {
+            revision=mergedResult.revision;
+            base=structuredClone(mergedState);
+            pending=generation!==mergeGeneration;
+            server=true;
+            await persist();
+            status('Сохранено на устройстве и сервере');
+            return;
+          }
+        }
         conflict = true;
-        await localWrite({ state, revision, pending, conflict });
+        await persist();
         status('Конфликт синхронизации — локальная копия сохранена');
         return;
       }
       revision = result.revision;
+      base = structuredClone(sentState);
       server = true;
       pending = generation !== sentGeneration;
-      await localWrite({ state, revision, pending, conflict });
+      await persist();
       status(pending ? 'На устройстве сохранено · ожидает обмена' : 'Сохранено на устройстве и сервере');
     } catch { status(cloud ? 'На устройстве сохранено · облачный обмен недоступен' : 'Сохранено на устройстве · офлайн'); }
   }
@@ -109,6 +167,7 @@ const SpaceStorage = (() => {
     const local = await localRead();
     state = local?.state || defaultState;
     revision = local?.revision || 0;
+    base = local?.base;
     pending = !!local?.pending;
     conflict = !!local?.conflict;
     // Open the saved device copy immediately. Cloud exchange runs after the UI opens.
@@ -130,6 +189,7 @@ const SpaceStorage = (() => {
           if (local && remote.revision !== revision) await backup('Перед получением облачной версии');
           state = remote.state;
           revision = remote.revision;
+          base = structuredClone(remote.state);
           status('Сохранено на устройстве и сервере');
         } else {
           pending = true;
@@ -137,7 +197,7 @@ const SpaceStorage = (() => {
         }
       } catch { status(cloud ? 'На устройстве · облачная база недоступна' : 'Сохранение на устройстве · офлайн'); }
     } else { status('Сохранение на устройстве'); }
-    await localWrite({ state, revision, pending, conflict });
+    await persist();
     return state;
   }
 
@@ -147,7 +207,7 @@ const SpaceStorage = (() => {
     state = snapshot;
     pending = !localOnly;
     // Start the device write immediately, even while a cloud request is in flight.
-    const persisted = localWrite({ state, revision, pending, conflict });
+    const persisted = persist();
     persisted.catch(() => {});
     writeQueue = writeQueue.catch(() => {}).then(async () => {
       await persisted;
@@ -177,7 +237,8 @@ const SpaceStorage = (() => {
           if (!stillCurrent()) return state;
           state = remote.state;
           revision = remote.revision;
-          await localWrite({ state, revision, pending, conflict });
+          base = structuredClone(remote.state);
+          await persist();
           if (!stillCurrent() && startedGeneration === generation) {
             ({ state, revision, pending, conflict } = previous);
             await localWrite(previous);
@@ -202,9 +263,10 @@ const SpaceStorage = (() => {
     await backup('Перед выбором облачной версии');
     state = remote.state;
     revision = remote.revision;
+    base = structuredClone(remote.state);
     pending = false;
     conflict = false;
-    await localWrite({ state, revision, pending, conflict });
+    await persist();
     status('Сохранено на устройстве и сервере');
     return state;
   }

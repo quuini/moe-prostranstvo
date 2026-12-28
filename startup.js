@@ -1,5 +1,12 @@
 // Offer a retry if the app cannot finish loading.
 (() => {
+  // Capture the browser's install offer before the application finishes loading.
+  window.spaceInstallOffer = null;
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    window.spaceInstallOffer = event;
+    window.dispatchEvent(new Event('space-install-ready'));
+  });
   let failure = '';
   function show(message) {
     if (window.spaceAppStarted || !document.body || document.getElementById('startup-help')) return;

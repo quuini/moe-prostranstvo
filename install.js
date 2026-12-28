@@ -1,5 +1,5 @@
 (() => {
-  let promptEvent = null;
+  let promptEvent = window.spaceInstallOffer || null;
   const installed = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   function update() {
     const grid = document.querySelector('.settings-grid');
@@ -33,10 +33,27 @@
       panel.append(signOut);
     }
     panel.querySelector('button').onclick = async () => {
-      if (!promptEvent) return;
+      if (!promptEvent) {
+        const dialog=document.createElement('dialog');
+        const android=/Android/i.test(navigator.userAgent);
+        const apple=/iPhone|iPad|iPod/i.test(navigator.userAgent);
+        const instructions=android
+          ? 'Открой сайт в Chrome или Samsung Internet. В меню браузера (⋮ или ☰) выбери «Установить приложение» или «Добавить на главный экран». Если сайт открыт внутри другого приложения, сначала открой его в браузере.'
+          : apple ? 'Открой сайт в Safari, нажми «Поделиться» и выбери «На экран Домой».'
+          : 'Открой меню Chrome или Edge и выбери установку приложения. Если такого пункта нет, открой сайт в Chrome или Edge.';
+        const heading=document.createElement('h2');heading.textContent='Как установить';
+        const text=document.createElement('p');text.textContent=instructions;
+        const close=document.createElement('button');close.className='secondary';close.textContent='Понятно';
+        close.onclick=()=>dialog.close();
+        dialog.append(heading,text,close);document.body.append(dialog);
+        dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+        return;
+      }
       const event = promptEvent;
       promptEvent = null;
-      await event.prompt();
+      window.spaceInstallOffer=null;
+      try { await event.prompt(); await event.userChoice; }
+      catch { helpError(panel,'Открой меню браузера и выбери добавление на главный экран.'); }
       refresh(panel);
     };
   }
@@ -46,14 +63,14 @@
   function refresh(panel) {
     const help = panel.querySelector('[data-install-help]');
     const button = panel.querySelector('[data-install-button]');
-    button.hidden = !promptEvent || installed();
+    button.hidden = installed();
+    button.textContent = promptEvent ? 'Установить приложение' : 'Как добавить на телефон';
     help.textContent = installed() ? 'Приложение уже установлено.' : !window.isSecureContext && location.protocol === 'http:' ?
       'Это пробный просмотр по Wi-Fi. Для установки и работы без сети нужен адрес HTTPS.' :
       'В меню браузера выбери «Установить приложение» или «На экран Домой». На iPhone открой сайт в Safari, нажми «Поделиться» и «На экран Домой».';
   }
-  window.addEventListener('beforeinstallprompt', event => {
-    event.preventDefault();
-    promptEvent = event;
+  window.addEventListener('space-install-ready', () => {
+    promptEvent = window.spaceInstallOffer;
     document.querySelectorAll('[data-install-panel]').forEach(refresh);
   });
   window.addEventListener('appinstalled', () => {
