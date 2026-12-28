@@ -110,9 +110,9 @@ body{background-color:var(--bg)}
 .note-media-block.note-photo-right{float:right;margin:6px 0 10px 16px}
 .note-media-block.note-photo-framed img{border:3px solid var(--line);padding:4px;background:var(--paper)}
 .note-photo .note-media-remove{display:none}
-.note-photo-menu-button,.note-photo-resize{position:absolute;z-index:2;opacity:0;touch-action:none}
+.note-photo-menu-button,.note-photo-resize{position:absolute;z-index:2;opacity:1;touch-action:none}
 .note-photo:hover .note-photo-menu-button,.note-photo:focus-within .note-photo-menu-button,.note-photo:hover .note-photo-resize,.note-photo:focus-within .note-photo-resize{opacity:1}
-.note-photo-menu-button{top:6px;right:6px;background:#242424a8;color:white;border-radius:20px;width:32px;height:32px;font-size:20px;line-height:1}
+.note-photo-menu-button{top:6px;right:6px;background:#242424b8;color:white;border-radius:20px;width:auto;height:32px;padding:0 10px;font-size:12px;line-height:1}
 .note-photo-resize{bottom:0;right:0;width:19px;height:19px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 45%,#fff 46%,#fff 53%,#536745 54%,#536745 65%,transparent 66%)}
 .note-photo-right .note-photo-resize{right:auto;left:0;cursor:nesw-resize;transform:scaleX(-1)}
 .note-photo-menu{position:absolute;top:40px;right:5px;z-index:4;display:flex;flex-direction:column;min-width:145px;background:var(--paper);border:1px solid var(--line);box-shadow:0 6px 20px #0003;border-radius:8px;padding:4px}

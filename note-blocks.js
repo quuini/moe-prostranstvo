@@ -46,12 +46,38 @@ function configureNotePhoto(block, image, file) {
   const menuButton = document.createElement('button');
   menuButton.type = 'button';
   menuButton.className = 'note-photo-menu-button';
-  menuButton.textContent = '⋯';
+  menuButton.textContent = '⋯ Фото';
   menuButton.setAttribute('aria-label', 'Настройки фото');
   const menu = document.createElement('span');
   menu.className = 'note-photo-menu';
   menu.hidden = true;
-  menuButton.onclick = () => { menu.hidden = !menu.hidden; };
+  let menuDialog;
+  const outsideMenu = event => {
+    if (!menu.contains(event.target) && event.target !== menuButton) closeMenu();
+  };
+  const closeMenu = () => {
+    menuDialog?.removeEventListener('click', outsideMenu);
+    menuDialog?.removeEventListener('close', closeMenu);
+    menuDialog = null;
+    menu.hidden = true;
+    block.append(menu);
+  };
+  menuButton.onclick = () => {
+    if (!menu.hidden) { closeMenu(); return; }
+    const dialog = block.closest('dialog');
+    if (!dialog) return;
+    dialog.append(menu);
+    menu.hidden = false;
+    const anchor = menuButton.getBoundingClientRect();
+    const bounds = dialog.getBoundingClientRect();
+    menu.style.position = 'fixed';
+    menu.style.top = Math.max(bounds.top + 8, Math.min(anchor.bottom + 5, bounds.bottom - menu.offsetHeight - 8)) + 'px';
+    menu.style.left = Math.max(bounds.left + 8, Math.min(anchor.right - menu.offsetWidth, bounds.right - menu.offsetWidth - 8)) + 'px';
+    menu.style.right = 'auto';
+    menuDialog = dialog;
+    dialog.addEventListener('close', closeMenu);
+    dialog.addEventListener('click', outsideMenu);
+  };
   const option = (label, action) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -64,7 +90,7 @@ function configureNotePhoto(block, image, file) {
       block.dataset.align = align;
       if (align !== 'center' && Number(block.dataset.width) > 65) block.dataset.width = '45';
       applyNotePhotoLayout(block);
-      menu.hidden = true;
+      closeMenu();
       markDirty();
     });
   }
@@ -90,7 +116,7 @@ function configureNotePhoto(block, image, file) {
   move.onpointerup = event => {
     if (!block.classList.contains('note-dragging')) return;
     block.classList.remove('note-dragging');
-    menu.hidden = true;
+    closeMenu();
     const editor = document.querySelector('#rich-editor');
     const target = document.elementFromPoint(event.clientX, event.clientY);
     let range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
@@ -119,6 +145,7 @@ function configureNotePhoto(block, image, file) {
   move.onpointercancel = () => { block.classList.remove('note-dragging'); menu.hidden = true; };
   menu.append(move);
   option('Удалить фото', () => {
+    closeMenu();
     formFiles = formFiles.filter(item => item.id !== file.id);
     block.remove();
     renderFormFiles();
