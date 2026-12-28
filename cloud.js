@@ -82,5 +82,20 @@ const SpaceCloud = (() => {
     if (error) throw error;
     location.reload();
   }
-  return { ready, read, write, signOut, userId: () => user?.id };
+  // Check only service availability, without reading personal records.
+  async function connectionMessage() {
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),5000);
+    try {
+      const response=await fetch(config.url.replace(/\/$/,'')+'/auth/v1/health',{
+        headers:{apikey:config.publishableKey},signal:controller.signal
+      });
+      return response.ok
+        ? 'Сервис отвечает, но обмен записями не завершился. Открой приложение заново и проверь, что на обоих устройствах один аккаунт.'
+        : 'Облачный сервис вернул ошибку '+response.status+'. Записи на устройстве сохранены.';
+    } catch {
+      return 'Браузер не смог связаться с облаком. Проверь интернет и попробуй открыть приложение в Chrome.';
+    } finally {clearTimeout(timer);}
+  }
+  return { ready, read, write, signOut, connectionMessage, userId: () => user?.id };
 })();

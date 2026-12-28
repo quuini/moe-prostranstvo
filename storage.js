@@ -88,9 +88,12 @@ const SpaceStorage = (() => {
       return await Promise.race([
         operation,
         new Promise((_,reject)=>{
-          timer=setTimeout(()=>reject(new Error('Облако долго не отвечает. Данные на устройстве сохранены. Попробуй ещё раз.')),12000);
+          timer=setTimeout(()=>reject(Object.assign(new Error('Облако долго не отвечает. Данные на устройстве сохранены.'),{syncTimeout:true})),12000);
         })
       ]);
+    } catch(error) {
+      if(error.syncTimeout && cloud?.connectionMessage) throw new Error(await cloud.connectionMessage());
+      throw error;
     } finally { clearTimeout(timer); }
   }
 
