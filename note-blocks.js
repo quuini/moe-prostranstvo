@@ -39,8 +39,8 @@ function openNotePhoto(file) {
 
 function configureNotePhoto(block, image, file) {
   block.classList.add('note-photo');
-  block.dataset.width = '100';
-  block.dataset.align = 'center';
+  block.dataset.width = '30';
+  block.dataset.align = 'inline';
   image.alt = file.name;
   image.onclick = () => openNotePhoto(file);
   const menuButton = document.createElement('button');
@@ -85,10 +85,11 @@ function configureNotePhoto(block, image, file) {
     button.onclick = action;
     menu.append(button);
   };
-  for (const [label, align] of [['Слева','left'], ['По центру','center'], ['Справа','right']]) {
+  for (const [label, align] of [['В строке','inline'], ['Слева','left'], ['По центру','center'], ['Справа','right']]) {
     option(label, () => {
       block.dataset.align = align;
-      if (align !== 'center' && Number(block.dataset.width) > 65) block.dataset.width = '45';
+      if (align === 'inline' && Number(block.dataset.width) > 60) block.dataset.width = '30';
+      if ((align === 'left' || align === 'right') && Number(block.dataset.width) > 65) block.dataset.width = '45';
       applyNotePhotoLayout(block);
       closeMenu();
       markDirty();
@@ -96,7 +97,8 @@ function configureNotePhoto(block, image, file) {
   }
   const frame = document.createElement('button');
   frame.type = 'button';
-  frame.textContent = 'Рамка';
+  frame.textContent = 'Тонкая рамка';
+  frame.setAttribute('aria-pressed', String(block.dataset.frame === '1'));
   frame.onclick = () => {
     block.dataset.frame = block.dataset.frame === '1' ? '0' : '1';
     frame.setAttribute('aria-pressed', String(block.dataset.frame === '1'));
@@ -179,6 +181,7 @@ function configureNotePhoto(block, image, file) {
 function applyNotePhotoLayout(block) {
   const width = Math.max(20, Math.min(100, Number(block.dataset.width) || 100));
   block.style.width = width + '%';
+  block.classList.toggle('note-photo-inline', block.dataset.align === 'inline');
   block.classList.toggle('note-photo-left', block.dataset.align === 'left');
   block.classList.toggle('note-photo-right', block.dataset.align === 'right');
   block.classList.toggle('note-photo-framed', block.dataset.frame === '1');
@@ -251,7 +254,7 @@ function prepareNoteEditor() {
   while (walker.nextNode()) nodes.push(walker.currentNode);
   for (const node of nodes) {
     const text = node.textContent;
-    const pattern = /\[\[(?:check:([01])|media:([a-zA-Z0-9_-]+)(?::(\d{1,3})(?::(left|center|right):([01]))?)?)\]\]/g;
+    const pattern = /\[\[(?:check:([01])|media:([a-zA-Z0-9_-]+)(?::(\d{1,3})(?::(inline|left|center|right):([01]))?)?)\]\]/g;
     let match, position = 0;
     const fragment = document.createDocumentFragment();
     while ((match = pattern.exec(text))) {
