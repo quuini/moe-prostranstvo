@@ -1,6 +1,6 @@
-const CACHE = 'moe-prostranstvo-cloud-v9';
+const CACHE = 'moe-prostranstvo-cloud-v10';
 const FILES = ['./', './index.html', './styles.css', './app.js', './storage.js', './manifest.json', './assets/botanical.jpeg', './assets/inspiration.jpeg', './assets/scrapbook-hero.webp', './assets/panda-moods.webp', './assets/bamboo-wallpaper.webp', './assets/sticker-magnolia.webp', './assets/sticker-knot.webp', './assets/sticker-lotus.webp', './assets/sticker-doll.webp', './assets/phone-tiger.webp', './assets/phone-panda.webp', './assets/phone-inkflower.webp', './assets/phone-bamboo-accent.webp'];
-FILES.push('./install.js', './note-blocks.js', './assets/icon-192.png', './assets/icon-512.png');
+FILES.push('./install.js', './note-blocks.js', './appearance.js', './assets/icon-192.png', './assets/icon-512.png');
 FILES.push('./vendor/supabase.js', './cloud-config.js', './cloud.js');
 self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('moe-prostranstvo-') && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim())));

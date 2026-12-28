@@ -9,7 +9,7 @@ function dateKey(date) { return `${date.getFullYear()}-${String(date.getMonth()+
 function fromDate(value) { const [y,m,d] = String(value).split('-').map(Number); return new Date(y,m-1,d); }
 function formatDate(value) { return value ? fromDate(value).toLocaleDateString('ru-RU',{day:'numeric',month:'long'}) : 'Без даты'; }
 const money = value => new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(Number(value)||0);
-const plain = html => { const node = document.createElement('div'); node.innerHTML = sanitize(html || ''); return (node.textContent || '').replace(/\[\[(?:media:[a-zA-Z0-9_-]+(?::\d{1,3}(?::(?:inline|left|center|right):[01])?)?|check:[01])\]\]/g,''); };
+const plain = html => { const node = document.createElement('div'); node.innerHTML = sanitize(noteMarkersToText(html)); return node.textContent || ''; };
 const linksAllowed = /^(https?:|mailto:)/i;
 function sanitize(html) {
   const tree = new DOMParser().parseFromString(String(html || ''),'text/html');
@@ -67,6 +67,8 @@ let editingId = null;
 let toastTimer;
 let autosaveTimer;
 let editorDirty = false;
+let bulkMode = false;
+const bulkIds = new Set();
 let dragPanel = '';
 const modal = $('#modal');
 
@@ -105,6 +107,7 @@ const typeForPage = name => ({notes:'note',tasks:'task',projects:'project',calen
 function go(next, options={}) {
   if (!pages[next] && !state.extraSections.some(section => section.id === next)) next='home';
   if (!options.keepFilters) { activeFolder=''; activeCollection=''; activeTag=''; listFilter='all'; }
+  if(next!==page){bulkMode=false;bulkIds.clear();}
   page = next;
   if (location.hash !== `#${next}`) location.hash = next;
   $('#sidebar').classList.remove('open');
@@ -288,6 +291,96 @@ function render(){
   $('#notification-dot').hidden=!dueNotifications().length;
   const renderers={home:renderHome,notes:renderNotes,tasks:renderTasks,projects:renderProjects,calendar:renderCalendar,finance:renderFinance,collections:renderCollections,wishes:renderWishes,wellness:renderWellness,inbox:renderInbox,favorites:renderFavorites,media:renderMedia,notifications:renderNotifications,settings:renderSettings,trash:renderTrash};
   $('#content').innerHTML=renderers[page]?renderers[page]():renderNotes(page);
+  prepareAppearance();
+  prepareBulkSelection();
+}
+
+function prepareBulkSelection(){
+  const content=$('#content');
+  if(['home','settings','notifications','media'].includes(page))return;
+  const candidates=new Map();
+  const selector=page==='trash'?'[data-action="restore"][data-id]':'[data-action="edit"][data-id]';
+  for(const target of content.querySelectorAll(selector)){
+    const id=target.dataset.id;
+    if(!getRecord(id))continue;
+    let container=target.closest('.record-card,.task-line,.entry-line,.wellness-entry,tr')||target;
+    if(container===target&&target.tagName==='BUTTON'){
+      const wrapper=document.createElement('div');
+      target.replaceWith(wrapper);wrapper.append(target);container=wrapper;
+    }
+    if(!candidates.has(container))candidates.set(container,id);
+  }
+  if(!candidates.size)return;
+  const visible=new Set(candidates.values());
+  for(const id of bulkIds)if(!visible.has(id))bulkIds.delete(id);
+  const bar=document.createElement('div');
+  bar.className='bulk-toolbar';
+  const button=(label,action,style='secondary')=>{
+    const element=document.createElement('button');
+    element.type='button';element.className=style;element.textContent=label;element.onclick=action;bar.append(element);
+    return element;
+  };
+  if(!bulkMode){
+    button('☑ Выбрать несколько',()=>{bulkMode=true;render();});
+  }else{
+    const count=document.createElement('strong');
+    count.textContent='Выбрано: '+bulkIds.size;bar.append(count);
+    button('Выбрать всё',()=>{visible.forEach(id=>bulkIds.add(id));render();});
+    button('Снять выбор',()=>{bulkIds.clear();render();});
+    const apply=(operation)=>{
+      if(!bulkIds.size)return;
+      const selected=state.records.filter(record=>bulkIds.has(record.id));
+      operation(selected);
+      bulkIds.clear();bulkMode=false;save();toast('Изменения применены');
+    };
+    const actions=[];
+    if(page==='trash')actions.push(button('Восстановить',()=>apply(items=>items.forEach(item=>delete item.deletedAt))));
+    else{
+      actions.push(button('В избранное',()=>apply(items=>items.forEach(item=>item.favorite=true))));
+      actions.push(button('В список / папку',()=>bulkFolderDialog(apply)));
+      actions.push(button('Добавить тег',()=>bulkTagDialog(apply)));
+      actions.push(button('В корзину',()=>apply(items=>items.forEach(item=>item.deletedAt=new Date().toISOString())),'secondary danger'));
+    }
+    actions.forEach(action=>action.disabled=!bulkIds.size);
+    button('Готово',()=>{bulkIds.clear();bulkMode=false;render();});
+    for(const [container,id] of candidates){
+      container.classList.add('bulk-selectable');
+      container.classList.toggle('bulk-selected',bulkIds.has(id));
+      container.dataset.bulkId=id;
+      const label=document.createElement('label');
+      label.className='bulk-select-label';
+      const check=document.createElement('input');
+      check.type='checkbox';check.checked=bulkIds.has(id);
+      check.setAttribute('aria-label','Выбрать '+getRecord(id).title);
+      label.append(check);
+      label.onclick=event=>event.stopPropagation();
+      check.onchange=()=>{check.checked?bulkIds.add(id):bulkIds.delete(id);render();};
+      container.prepend(label);
+    }
+  }
+  content.prepend(bar);
+}
+
+function bulkFolderDialog(apply){
+  const selected=state.records.filter(record=>bulkIds.has(record.id));
+  const sections=new Set(selected.map(record=>record.section||typeMeta[record.type][2]));
+  if(sections.size!==1){toast('Выбери записи из одного раздела для переноса в папку.');return;}
+  const section=[...sections][0];
+  showModal('Перенести в список / папку',`<form id="bulk-folder-form">${selectField('Папка или список','folder',folderOptions(section),'')}${field('Или создать новый список / папку','new-folder','','text','placeholder="Название"')}<div class="modal-actions"><button type="submit" class="primary">Перенести</button></div></form>`);
+  $('#bulk-folder-form').onsubmit=event=>{
+    event.preventDefault();const data=new FormData(event.target), name=String(data.get('new-folder')||'').trim();
+    let folder=data.get('folder');
+    if(name){folder=uid();state.folders.push({id:folder,section,parentId:'',name,icon:'▰'});}
+    modal.close();apply(items=>items.forEach(item=>item.folderId=folder));
+  };
+}
+function bulkTagDialog(apply){
+  showModal('Добавить тег',`<form id="bulk-tag-form">${field('Тег','tag','','text','required')}<div class="modal-actions"><button type="submit" class="primary">Добавить</button></div></form>`);
+  $('#bulk-tag-form').onsubmit=event=>{
+    event.preventDefault();const tag=String(new FormData(event.target).get('tag')).trim().replace(/^#/,'');
+    if(!tag)return;
+    modal.close();apply(items=>items.forEach(item=>item.tags=[...new Set([...(item.tags||[]),tag])]));
+  };
 }
 
 function showModal(title,body){if(modal.open)modal.close();$('#modal-title').textContent=title;$('#modal-body').innerHTML=body;modal.showModal();}

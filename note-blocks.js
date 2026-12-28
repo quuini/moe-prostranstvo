@@ -1,6 +1,12 @@
 // Inline media and checkboxes are stored as short markers in the note text.
 // The original files remain in the note's attachments.
 const NOTE_CARET = '\u200b';
+function noteMarkersToText(html) {
+  return String(html || '').replace(/\[\[media:[a-zA-Z0-9_-]+(?::\d{1,3}(?::(?:inline|left|center|right|around):[01](?::([^:\]]*):([^\]]*))?)?)?\]\]|\[\[check:[01]\]\]/g, (_, left, right) => {
+    try { return decodeURIComponent(left || '') + ' ' + decodeURIComponent(right || ''); }
+    catch { return ''; }
+  });
+}
 function placeCaretAfterNoteBlock(block) {
   const editor = document.querySelector('#rich-editor');
   if (!editor || !editor.contains(block)) return null;
@@ -70,9 +76,25 @@ function openNotePhoto(file) {
 function configureNotePhoto(block, image, file) {
   block.classList.add('note-photo');
   block.dataset.width = '30';
-  block.dataset.align = 'inline';
+  block.dataset.align = 'around';
   image.alt = file.name;
   image.onclick = () => openNotePhoto(file);
+  const picture = document.createElement('span');
+  picture.className = 'note-photo-picture';
+  picture.append(image);
+  const sideText = side => {
+    const text = document.createElement('span');
+    text.className = 'note-photo-side note-photo-side-' + side;
+    text.contentEditable = 'true';
+    text.setAttribute('role', 'textbox');
+    text.setAttribute('aria-label', side === 'left' ? 'Текст слева от фото' : 'Текст справа от фото');
+    text.dataset.placeholder = side === 'left' ? 'Текст слева' : 'Текст справа';
+    text.oninput = () => markDirty();
+    return text;
+  };
+  const leftText = sideText('left');
+  const rightText = sideText('right');
+  block.append(leftText, picture, rightText);
   const menuButton = document.createElement('button');
   menuButton.type = 'button';
   menuButton.className = 'note-photo-menu-button';
@@ -115,13 +137,15 @@ function configureNotePhoto(block, image, file) {
     button.onclick = action;
     menu.append(button);
   };
-  for (const [label, align] of [['В строке','inline'], ['Слева','left'], ['По центру','center'], ['Справа','right']]) {
+  for (const [label, align] of [['Текст с двух сторон','around'], ['В строке','inline'], ['Слева','left'], ['По центру','center'], ['Справа','right']]) {
     option(label, () => {
       block.dataset.align = align;
       if (align === 'inline' && Number(block.dataset.width) > 60) block.dataset.width = '30';
+      if (align === 'around' && Number(block.dataset.width) > 55) block.dataset.width = '30';
       if ((align === 'left' || align === 'right') && Number(block.dataset.width) > 65) block.dataset.width = '45';
       applyNotePhotoLayout(block);
       closeMenu();
+      if (align === 'around') leftText.focus();
       markDirty();
     });
   }
@@ -199,7 +223,7 @@ function configureNotePhoto(block, image, file) {
     const editor = document.querySelector('#rich-editor');
     if (!editor) return;
     const startX = event.clientX;
-    const startWidth = block.getBoundingClientRect().width;
+    const startWidth = picture.getBoundingClientRect().width;
     const available = editor.clientWidth - 26;
     resize.setPointerCapture(event.pointerId);
     resize.onpointermove = moveEvent => {
@@ -211,13 +235,16 @@ function configureNotePhoto(block, image, file) {
     };
     resize.onpointerup = resize.onpointercancel = () => { resize.onpointermove = null; };
   };
-  block.append(menuButton, menu, resize);
+  picture.append(menuButton, menu, resize);
   applyNotePhotoLayout(block);
 }
 
 function applyNotePhotoLayout(block) {
   const width = Math.max(20, Math.min(100, Number(block.dataset.width) || 100));
-  block.style.width = width + '%';
+  const around = block.dataset.align === 'around';
+  block.style.width = around ? '100%' : width + '%';
+  block.style.setProperty('--note-photo-width', Math.min(70, width) + '%');
+  block.classList.toggle('note-photo-around', around);
   block.classList.toggle('note-photo-inline', block.dataset.align === 'inline');
   block.classList.toggle('note-photo-left', block.dataset.align === 'left');
   block.classList.toggle('note-photo-right', block.dataset.align === 'right');
@@ -234,8 +261,7 @@ function noteMediaBlock(file) {
     media.src = file.data;
     if (kind === 'image') {
       configureNotePhoto(block, media, file);
-    } else media.controls = true;
-    block.prepend(media);
+    } else { media.controls = true; block.prepend(media); }
   } else {
     const label = document.createElement('span');
     label.textContent = file.name;
@@ -276,7 +302,10 @@ function serializeNoteEditor(editor) {
   });
   copy.querySelectorAll('[data-note-file]').forEach(node => {
     const width = node.dataset.width;
-    const layout = width ? ':' + width + ':' + (node.dataset.align || 'center') + ':' + (node.dataset.frame || '0') : '';
+    const left = node.querySelector('.note-photo-side-left')?.innerHTML || '';
+    const right = node.querySelector('.note-photo-side-right')?.innerHTML || '';
+    const sides = left || right ? ':' + encodeURIComponent(left) + ':' + encodeURIComponent(right) : '';
+    const layout = width ? ':' + width + ':' + (node.dataset.align || 'center') + ':' + (node.dataset.frame || '0') + sides : '';
     node.replaceWith(document.createTextNode('[[media:' + node.dataset.noteFile + layout + ']]'));
   });
   return copy.innerHTML.replaceAll(NOTE_CARET, '');
@@ -291,7 +320,7 @@ function prepareNoteEditor() {
   while (walker.nextNode()) nodes.push(walker.currentNode);
   for (const node of nodes) {
     const text = node.textContent;
-    const pattern = /\[\[(?:check:([01])|media:([a-zA-Z0-9_-]+)(?::(\d{1,3})(?::(inline|left|center|right):([01]))?)?)\]\]/g;
+    const pattern = /\[\[(?:check:([01])|media:([a-zA-Z0-9_-]+)(?::(\d{1,3})(?::(inline|left|center|right|around):([01])(?::([^:\]]*):([^\]]*))?)?)?)\]\]/g;
     let match, position = 0;
     const fragment = document.createDocumentFragment();
     while ((match = pattern.exec(text))) {
@@ -304,6 +333,12 @@ function prepareNoteEditor() {
           block.dataset.width = String(width);
           block.dataset.align = match[4] || 'center';
           block.dataset.frame = match[5] || '0';
+          if (match[6] !== undefined) {
+            try {
+              block.querySelector('.note-photo-side-left').innerHTML = sanitize(decodeURIComponent(match[6]));
+              block.querySelector('.note-photo-side-right').innerHTML = sanitize(decodeURIComponent(match[7] || ''));
+            } catch { /* Keep the photo if its side text cannot be read. */ }
+          }
           applyNotePhotoLayout(block);
         }
         fragment.append(block, document.createTextNode(NOTE_CARET));
