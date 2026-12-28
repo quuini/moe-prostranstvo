@@ -1,5 +1,35 @@
 // Inline media and checkboxes are stored as short markers in the note text.
 // The original files remain in the note's attachments.
+const NOTE_CARET = '\u200b';
+function placeCaretAfterNoteBlock(block) {
+  const editor = document.querySelector('#rich-editor');
+  if (!editor || !editor.contains(block)) return null;
+  let text = block.nextSibling;
+  if (text?.nodeType !== Node.TEXT_NODE || !text.textContent.startsWith(NOTE_CARET)) {
+    text = document.createTextNode(NOTE_CARET);
+    block.after(text);
+  }
+  editor.focus();
+  const range = document.createRange();
+  range.setStart(text, 1);
+  range.collapse(true);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  return range.cloneRange();
+}
+
+function insertNoteBlockAtRange(editor, block, savedRange) {
+  let range = savedRange;
+  if (!range || !editor.contains(range.startContainer) || !editor.contains(range.endContainer)) {
+    range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+  }
+  range.deleteContents();
+  range.insertNode(block);
+  return placeCaretAfterNoteBlock(block);
+}
 function openNotePhoto(file) {
   const viewer = document.createElement('dialog');
   viewer.className = 'note-lightbox';
@@ -95,6 +125,13 @@ function configureNotePhoto(block, image, file) {
       markDirty();
     });
   }
+  option('Писать после фото', () => {
+    block.dataset.align = 'inline';
+    applyNotePhotoLayout(block);
+    closeMenu();
+    placeCaretAfterNoteBlock(block);
+    markDirty();
+  });
   const frame = document.createElement('button');
   frame.type = 'button';
   frame.textContent = 'Тонкая рамка';
@@ -144,7 +181,7 @@ function configureNotePhoto(block, image, file) {
     if (event.clientY < bounds.top + 35) editor.scrollTop -= 12;
     else if (event.clientY > bounds.bottom - 35) editor.scrollTop += 12;
   };
-  move.onpointercancel = () => { block.classList.remove('note-dragging'); menu.hidden = true; };
+  move.onpointercancel = () => { block.classList.remove('note-dragging'); closeMenu(); };
   menu.append(move);
   option('Удалить фото', () => {
     closeMenu();
@@ -242,7 +279,7 @@ function serializeNoteEditor(editor) {
     const layout = width ? ':' + width + ':' + (node.dataset.align || 'center') + ':' + (node.dataset.frame || '0') : '';
     node.replaceWith(document.createTextNode('[[media:' + node.dataset.noteFile + layout + ']]'));
   });
-  return copy.innerHTML;
+  return copy.innerHTML.replaceAll(NOTE_CARET, '');
 }
 
 function prepareNoteEditor() {
@@ -269,7 +306,7 @@ function prepareNoteEditor() {
           block.dataset.frame = match[5] || '0';
           applyNotePhotoLayout(block);
         }
-        fragment.append(block);
+        fragment.append(block, document.createTextNode(NOTE_CARET));
       } else fragment.append(match[1] !== undefined ? noteCheck(match[1] === '1') : document.createTextNode(match[0]));
       position = pattern.lastIndex;
     }
@@ -321,25 +358,7 @@ function prepareNoteEditor() {
     await readFiles({ target: { files: [...picker.files] } });
     if (!editor.isConnected) return;
     for (const file of formFiles.filter(item => !previous.has(item.id))) {
-      editor.focus();
-      if (range) {
-        const selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(range);
-      }
-      const block = noteMediaBlock(file);
-      // Insert a marker first, then replace it with a live media control.
-      const marker = document.createTextNode('[[media:' + file.id + ']]');
-      document.execCommand('insertText', false, marker.textContent);
-      const selection = window.getSelection();
-      if (selection?.rangeCount) range = selection.getRangeAt(0).cloneRange();
-      const textWalker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
-      let found;
-      while (textWalker.nextNode()) if (textWalker.currentNode.textContent.includes(marker.textContent)) found = textWalker.currentNode;
-      if (found) {
-        const parts = found.textContent.split(marker.textContent);
-        found.replaceWith(document.createTextNode(parts.shift()), block, document.createTextNode(parts.join(marker.textContent)));
-      }
+      range = insertNoteBlockAtRange(editor, noteMediaBlock(file), range);
     }
     picker.value = '';
     markDirty();
