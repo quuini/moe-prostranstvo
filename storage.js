@@ -32,6 +32,22 @@ const SpaceStorage = (() => {
 
   async function localRead() { return transaction('readonly', store => store.get('main')); }
   async function localWrite(snapshot) { return transaction('readwrite', store => store.put(snapshot, 'main')); }
+  async function getRecovery() { return transaction('readonly', store => store.get('recovery')); }
+  async function backup(reason) {
+    if (!state) return;
+    const previous = await getRecovery() || [];
+    const entry = { savedAt: new Date().toISOString(), revision, reason, state: structuredClone(state) };
+    await transaction('readwrite', store => store.put([entry, ...previous].slice(0, 3), 'recovery'));
+  }
+  function hasRecords(value) {
+    return !!value && ['records','folders','tags','templates','extraSections'].some(key => Array.isArray(value[key]) && value[key].length);
+  }
+  async function holdConflict() {
+    conflict = true;
+    pending = true;
+    await localWrite({ state, revision, pending, conflict });
+    status('Конфликт синхронизации — локальная копия сохранена');
+  }
 
   function status(message) {
     statusCallback(cloud?.demo ? message.replace('на устройстве и сервере', 'в локальной проверке') : message);
@@ -87,12 +103,13 @@ const SpaceStorage = (() => {
       try {
         const remote = await remoteRead();
         server = true;
-        if (conflict || (local && pending && remote.revision !== revision)) {
-          conflict = true;
-          status('Конфликт синхронизации — локальная копия сохранена');
+        if (conflict || (local && pending && remote.revision !== revision) ||
+            (local && remote.revision !== revision && hasRecords(state) && !hasRecords(remote.state))) {
+          await holdConflict();
         } else if (pending) {
           await syncRemote();
         } else if (remote.state) {
+          if (local && remote.revision !== revision) await backup('Перед получением облачной версии');
           state = remote.state;
           revision = remote.revision;
           status('Сохранено на устройстве и сервере');
@@ -125,8 +142,14 @@ const SpaceStorage = (() => {
       try {
         const remote = await remoteRead();
         server = true;
+        if (remote.revision !== revision && hasRecords(state) && !hasRecords(remote.state)) {
+          await holdConflict();
+          return state;
+        }
         if (remote.state && remote.revision !== revision && canApply()) {
           const previous = { state, revision, pending, conflict };
+          await backup('Перед получением облачной версии');
+          if (!canApply()) return state;
           state = remote.state;
           revision = remote.revision;
           await localWrite({ state, revision, pending, conflict });
@@ -146,10 +169,12 @@ const SpaceStorage = (() => {
     return operation;
   }
   async function getRemote() { return remoteRead(); }
-  async function useRemote() {
+  async function useRemote(expectedRevision) {
     await writeQueue;
     const remote = await remoteRead();
+    if (expectedRevision !== undefined && remote.revision !== expectedRevision) throw new Error('Облачная версия изменилась. Открой окно конфликта заново.');
     if (!remote.state) throw new Error('В облаке пока нет копии. Локальные данные сохранены.');
+    await backup('Перед выбором облачной версии');
     state = remote.state;
     revision = remote.revision;
     pending = false;
@@ -158,9 +183,14 @@ const SpaceStorage = (() => {
     status('Сохранено на устройстве и сервере');
     return state;
   }
-  async function useLocal() {
+  async function useLocal(currentState, expectedRevision) {
     await writeQueue;
+    if (currentState) state = structuredClone(currentState);
+    await backup('Перед выбором версии устройства');
+    pending = true;
+    await localWrite({ state, revision, pending, conflict });
     const remote = await remoteRead();
+    if (expectedRevision !== undefined && remote.revision !== expectedRevision) throw new Error('Облачная версия изменилась. Открой окно конфликта заново.');
     revision = remote.revision;
     conflict = false;
     pending = true;
@@ -168,5 +198,5 @@ const SpaceStorage = (() => {
     if (pending || conflict) throw new Error('Облако не приняло копию. Локальные данные сохранены.');
   }
 
-  return { init, save, sync, getRemote, useRemote, useLocal, info: () => ({ server, cloud: !!cloud, demo: !!cloud?.demo, localOnly, conflict, revision, pending }) };
+  return { init, save, sync, getRemote, useRemote, useLocal, getRecovery, info: () => ({ server, cloud: !!cloud, demo: !!cloud?.demo, localOnly, conflict, revision, pending }) };
 })();

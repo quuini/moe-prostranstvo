@@ -10,6 +10,19 @@
     panel.innerHTML = '<h2>Приложение на устройстве</h2><p class="profile-note" data-install-help></p><button class="secondary" data-install-button hidden>Установить приложение</button>';
     grid.prepend(panel);
     refresh(panel);
+    if (typeof SpaceStorage !== 'undefined') {
+      const recovery = document.createElement('button');
+      recovery.className = 'secondary';
+      recovery.textContent = 'Скачать последнюю резервную копию устройства';
+      recovery.onclick = async () => {
+        try {
+          const entries = await SpaceStorage.getRecovery() || [];
+          if (!entries.length) { helpError(panel, 'Резервных копий на этом устройстве пока нет.'); return; }
+          download('moe-prostranstvo-recovery.json', JSON.stringify(entries[0].state, null, 2));
+        } catch { helpError(panel, 'Не удалось прочитать резервную копию.'); }
+      };
+      panel.append(recovery);
+    }
     if (typeof SpaceCloud !== 'undefined' && !SpaceCloud.demo) {
       const signOut = document.createElement('button');
       signOut.className = 'secondary';
