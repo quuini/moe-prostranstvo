@@ -9,7 +9,7 @@ function dateKey(date) { return `${date.getFullYear()}-${String(date.getMonth()+
 function fromDate(value) { const [y,m,d] = String(value).split('-').map(Number); return new Date(y,m-1,d); }
 function formatDate(value) { return value ? fromDate(value).toLocaleDateString('ru-RU',{day:'numeric',month:'long'}) : 'Без даты'; }
 const money = value => new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(Number(value)||0);
-const plain = html => { const node = document.createElement('div'); node.innerHTML = sanitize(html || ''); return node.textContent || ''; };
+const plain = html => { const node = document.createElement('div'); node.innerHTML = sanitize(html || ''); return (node.textContent || '').replace(/\[\[(?:media:[a-zA-Z0-9_-]+|check:[01])\]\]/g,''); };
 const linksAllowed = /^(https?:|mailto:)/i;
 function sanitize(html) {
   const tree = new DOMParser().parseFromString(String(html || ''),'text/html');
@@ -271,7 +271,7 @@ function renderWellness(){
 function renderInbox(){return header('Входящие','Всё, что хочется быстро сохранить и разобрать позже.',addButton('inbox','Быстрая запись'))+cardGrid(latest(records('inbox')),'Входящие пока пусты.','inbox');}
 function renderFavorites(){const items=latest(all().filter(record=>record.favorite||record.pinned));return header('Избранное','Закреплённые и любимые материалы из всех разделов.')+`<div class="section-stack"><div><div class="section-heading"><h2>Закреплённое</h2></div>${cardGrid(items.filter(record=>record.pinned),'Пока нет закреплённых записей.')}</div><div><div class="section-heading"><h2>Избранное</h2></div>${cardGrid(items.filter(record=>record.favorite),'Отметь любую запись звёздочкой.')}</div></div>`;}
 function allFiles(){return all().flatMap(record=>(record.files||[]).map(file=>({...file,recordId:record.id,recordTitle:record.title})));}
-function fileKind(file){if(file.mime?.startsWith('image/'))return 'image';if(file.mime?.startsWith('video/'))return 'video';if(file.mime?.startsWith('audio/'))return 'audio';return 'file';}
+function fileKind(file){if(file.mime?.startsWith('image/')||/\.(jpe?g|png|gif|webp|heic|avif)$/i.test(file.name||''))return 'image';if(file.mime?.startsWith('video/')||/\.(mp4|webm|mov)$/i.test(file.name||''))return 'video';if(file.mime?.startsWith('audio/')||/\.(mp3|m4a|wav|ogg|flac|aac)$/i.test(file.name||''))return 'audio';return 'file';}
 function renderMedia(){const files=allFiles().filter(file=>mediaFilter==='all'||fileKind(file)===mediaFilter);return header('Медиатека','Все фотографии, видео, музыка и файлы из пространства.',addButton('media','Загрузить файлы'))+`<div class="toolbar">${[['all','Все'],['image','Фото'],['video','Видео'],['audio','Музыка'],['file','Документы']].map(([value,label])=>`<button class="pill ${mediaFilter===value?'active':''}" data-action="media-filter" data-value="${value}">${label}</button>`).join('')}</div><div class="card-grid">${files.map(file=>`<article class="record-card media-card"><div data-action="view-file" data-id="${esc(file.recordId)}" data-file="${esc(file.id)}">${fileKind(file)==='image'?`<img src="${esc(file.data)}" alt="${esc(file.name)}">`:fileKind(file)==='video'?`<video src="${esc(file.data)}" muted></video>`:`<div class="file-symbol">${fileKind(file)==='audio'?'♫':'▧'}</div>`}</div><h3 data-action="view-file" data-id="${esc(file.recordId)}" data-file="${esc(file.id)}">${esc(file.name)}</h3><div class="card-bottom"><button class="ghost" data-action="edit" data-id="${esc(file.recordId)}">${esc(file.recordTitle)}</button><small>${Math.round((file.size||0)/1024)} КБ</small></div></article>`).join('')}</div>${files.length?'':empty('Загруженные материалы появятся здесь.','media','Загрузить файлы')}`;}
 function dueNotifications(){const now=new Date();return all().filter(record=>{const target=record.reminderDate||((record.type==='reminder'||record.type==='event')?record.date:'');const time=record.reminderTime||record.time||'00:00';return target&&new Date(`${target}T${time}`)<=now&&!record.dismissed&&!record.deletedAt&&!(record.workOnly&&workingDay(today())===false)&&!(record.type==='task'&&taskCompleted(record));});}
 function renderNotifications(){const list=dueNotifications();return header('Уведомления','Напоминания об актуальных делах и событиях.')+`<div class="panel">${list.length?list.map(record=>`<div class="entry-line"><span class="panel-icon">♧</span><div class="item-main" data-action="edit" data-id="${esc(record.id)}"><strong>${esc(record.title)}</strong><small>${esc(record.reminderDate||record.date)} ${esc(record.reminderTime||record.time||'')}</small></div><button class="secondary" data-action="dismiss" data-id="${esc(record.id)}">Прочитано</button></div>`).join(''):empty('Новых напоминаний нет.')}</div>`;}
@@ -358,7 +358,7 @@ function openEditor(type,id='',opts={}){
   const deleteButtons=existing?`<button type="button" class="secondary danger" data-action="delete" data-id="${esc(r.id)}">В корзину</button>${['note','inbox','project'].includes(type)?`<button type="button" class="secondary" data-action="history" data-id="${esc(r.id)}">История версий</button>`:''}`:'';
   const titleField=optionalTitle&&type!=='media'?`<details class="note-title-options" ${r.title&&!r.autoTitle?'open':''}><summary>Добавить название <small>(необязательно)</small></summary>${field('Название','title',r.autoTitle?'':r.title,'text','placeholder="Можно оставить пустым"')}</details>`:field(titleLabel,'title',r.autoTitle?'':r.title,'text',optionalTitle?'placeholder="Необязательно"':'required placeholder="Без названия"');
   showModal(existing?`Редактировать: ${typeMeta[type][0]}`:`Новая запись · ${typeMeta[type][0]}`,`<form id="record-form" data-type="${type}" novalidate>${titleField}${specifics}${content}${customFields}${folders}${field('Теги через запятую','tags',(r.tags||[]).join(', '),'text','placeholder="например: идеи, дом"')}${reminder}<div class="form-line"><label for="attachment-input">Вложения</label><input type="file" id="attachment-input" multiple><small id="file-progress"></small><div class="file-links" id="form-files"></div></div><div class="form-line"><label>Связанные записи</label><select id="link-choice"><option value="">Выбрать материал</option>${all().filter(item=>item.id!==r.id&&!formLinkedIds.includes(item.id)).map(item=>`<option value="${esc(item.id)}">${esc(typeMeta[item.type][0])} · ${esc(item.title)}</option>`).join('')}</select><div class="file-links" id="form-links"></div></div><div class="form-row">${checkbox('В избранное','favorite',r.favorite)}${checkbox('Закрепить','pinned',r.pinned)}</div>${type==='inbox'?selectField('Разобрать во…','convertType',[['inbox','Оставить во входящих'],['note','Заметки'],['task','Задачи'],['wish','Хотелки'],['project','Проекты']],'inbox'):''}<div class="modal-actions">${deleteButtons}<span class="spacer"></span><button type="button" class="secondary" data-action="close">Закрыть</button><button type="submit" class="primary">Сохранить</button></div><small id="draft-status" class="muted"></small></form>`);
-  renderFormFiles();renderFormLinks();
+  renderFormFiles();renderFormLinks();prepareNoteEditor();
   $('#record-form').addEventListener('submit',event=>{event.preventDefault();commitDraft(true);});
   $('#record-form').addEventListener('input',event=>{if(event.target.id==='attachment-input'||event.target.id==='link-choice'||event.target.id==='editor-color')return;markDirty();});
   $('#attachment-input').addEventListener('change',readFiles);
@@ -381,14 +381,22 @@ async function readFiles(event){
     if(data)formFiles.push({id:uid(),name:file.name,size:file.size,mime:file.type||'application/octet-stream',data});
   }
   if(progress)progress.textContent=skipped?`Дубликатов пропущено: ${skipped}`:'';
-  renderFormFiles();markDirty();
+  renderFormFiles();
+  if(event.target.id==='attachment-input'&&$('#rich-editor')){
+    const editor=$('#rich-editor');
+    const placed=new Set([...editor.querySelectorAll('[data-note-file]')].map(node=>node.dataset.noteFile));
+    for(const file of formFiles)if(!placed.has(file.id)&&['image','audio','video'].includes(fileKind(file))){
+      editor.append(document.createElement('br'),noteMediaBlock(file),document.createElement('br'));
+    }
+  }
+  markDirty();
 }
 function commitDraft(explicit){
   clearTimeout(autosaveTimer);const form=$('#record-form');if(!form||!formRecord)return;
   const title=form.elements.title.value.trim();
   const optionalTitle=['note','inbox','media'].includes(formRecord.type);
   if(!title&&!optionalTitle) {if(explicit){toast('Укажи название записи');form.elements.title.focus();}return;}
-  const draftContent=$('#rich-editor')?sanitize($('#rich-editor').innerHTML):formRecord.content;
+  const draftContent=$('#rich-editor')?sanitize(serializeNoteEditor($('#rich-editor'))):formRecord.content;
   if(!title&&['note','inbox'].includes(formRecord.type)&&!plain(draftContent).trim()&&!formFiles.length&&!editingId&&!explicit)return;
   if(formRecord.type==='media'&&!formFiles.length&&!editingId){if(explicit)toast('Добавь хотя бы один файл');return;}
   if(!form.checkValidity()){if(explicit)form.reportValidity();return;}
@@ -487,7 +495,7 @@ document.addEventListener('click',event=>{
     case 'version-view':viewVersion(id,Number(target.dataset.index));break;
     case 'version-restore':restoreVersion(id,Number(target.dataset.index));break;
     case 'format':formatCommand(target.dataset.command);break;
-    case 'remove-file':formFiles=formFiles.filter(file=>file.id!==id);renderFormFiles();markDirty();break;
+    case 'remove-file':formFiles=formFiles.filter(file=>file.id!==id);document.querySelectorAll('[data-note-file]').forEach(node=>{if(node.dataset.noteFile===id)node.remove();});renderFormFiles();markDirty();break;
     case 'remove-link':formLinkedIds=formLinkedIds.filter(link=>link!==id);renderFormLinks();markDirty();break;
     case 'tag':if(target.classList.contains('tag'))showSearch(`#${target.dataset.tag}`);else{activeTag=target.dataset.tag||'';render();}break;
     case 'folder-go':activeFolder=id||'';render();break;

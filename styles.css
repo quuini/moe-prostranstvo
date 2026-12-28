@@ -103,3 +103,13 @@ body{background-color:var(--bg)}
 .cloud-login form { gap: 16px; }
 .cloud-login input { width: 100%; }
 .cloud-message { min-height: 1.3em; }
+/* Photos, playback controls and checkboxes inside notes. */
+.note-media-block{display:block;position:relative;margin:12px 0;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--paper);max-width:100%;user-select:none}
+.note-media-block img,.note-media-block video{display:block;width:auto;max-width:100%;max-height:420px;object-fit:contain;margin:auto;border-radius:8px;cursor:zoom-in}
+.note-media-block audio{display:block;width:100%;min-width:0}
+.note-media-remove{display:block;margin:6px 0 0 auto;font-size:11px;color:var(--muted);text-decoration:underline}
+.note-check{display:inline-flex;vertical-align:middle;align-items:center;margin-right:6px}
+.note-check input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--green)}
+.note-photo-viewer{width:min(95vw,1100px);max-width:95vw;max-height:95dvh;padding:12px}
+.note-photo-viewer img{display:block;max-width:100%;max-height:80dvh;object-fit:contain;margin:8px auto 0}
+.note-photo-viewer button{display:flex;margin-left:auto}
