@@ -656,6 +656,13 @@ document.addEventListener('click',event=>{
 document.addEventListener('change',event=>{if(event.target.id==='wellness-date-filter'){wellnessDateFilter=event.target.value||'all';render();}if(event.target.dataset.setting){state.settings[event.target.dataset.setting]=event.target.checked;save();}});
 window.addEventListener('space-sync',event=>{if(event.detail&&!editorDirty){state=normalizeState(event.detail);render();}});
 let manualSyncRunning=false;
+window.addEventListener('space-sync-progress',event=>{
+  if(!manualSyncRunning)return;
+  const top=document.getElementById('manual-sync');
+  if(top)top.textContent=event.detail;
+  const status=document.getElementById('storage-status');
+  if(status)status.textContent=event.detail;
+});
 async function runManualSync(){
   if(manualSyncRunning)return;
   if(modal.open||editorDirty){toast('Сначала закрой редактор записи.');return;}

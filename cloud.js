@@ -61,12 +61,15 @@ const SpaceCloud = (() => {
   // the client's background session queue.
   async function snapshots(method, filters={}, body) {
     if(!session?.access_token || !user) throw new Error('Войди в аккаунт заново.');
+    window.dispatchEvent(new CustomEvent('space-sync-progress',{
+      detail:method==='GET'?'Получаем записи…':'Отправляем записи…'
+    }));
     const url=new URL(config.url.replace(/\/$/,'')+'/rest/v1/space_snapshots');
     url.searchParams.set('select','revision,state');
     if(method!=='POST') url.searchParams.set('user_id','eq.'+user.id);
     for(const [key,value] of Object.entries(filters)) url.searchParams.set(key,'eq.'+value);
     const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),10000);
+    const timer=setTimeout(()=>controller.abort(),60000);
     try {
       const response=await fetch(url,{
         method, signal:controller.signal,
@@ -80,6 +83,12 @@ const SpaceCloud = (() => {
         throw new Error(data.message||'Облачный обмен не выполнен.');
       }
       return {row:Array.isArray(data)?data[0]:data};
+    } catch(error) {
+      if(controller.signal.aborted) throw new Error(method==='GET'
+        ? 'Получение записей заняло больше минуты. Копия устройства сохранена.'
+        : 'Отправка записей заняла больше минуты. Копия устройства сохранена.');
+      if(error instanceof TypeError) throw new Error('Не удалось связаться с облаком через браузер. Копия устройства сохранена.');
+      throw error;
     } finally {clearTimeout(timer);}
   }
   async function read() {
