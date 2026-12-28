@@ -10,7 +10,7 @@
     panel.innerHTML = '<h2>Приложение на устройстве</h2><p class="profile-note" data-install-help></p><button class="secondary" data-install-button hidden>Установить приложение</button>';
     grid.prepend(panel);
     refresh(panel);
-    if (typeof SpaceCloud !== 'undefined') {
+    if (typeof SpaceCloud !== 'undefined' && !SpaceCloud.demo) {
       const signOut = document.createElement('button');
       signOut.className = 'secondary';
       signOut.textContent = 'Выйти из аккаунта';

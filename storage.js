@@ -33,7 +33,9 @@ const SpaceStorage = (() => {
   async function localRead() { return transaction('readonly', store => store.get('main')); }
   async function localWrite(snapshot) { return transaction('readwrite', store => store.put(snapshot, 'main')); }
 
-  function status(message) { statusCallback(message); }
+  function status(message) {
+    statusCallback(cloud?.demo ? message.replace('на устройстве и сервере', 'в локальной проверке') : message);
+  }
 
   async function remoteRead() {
     if (cloud) return cloud.read();
@@ -147,6 +149,7 @@ const SpaceStorage = (() => {
   async function useRemote() {
     await writeQueue;
     const remote = await remoteRead();
+    if (!remote.state) throw new Error('В облаке пока нет копии. Локальные данные сохранены.');
     state = remote.state;
     revision = remote.revision;
     pending = false;
@@ -162,7 +165,8 @@ const SpaceStorage = (() => {
     conflict = false;
     pending = true;
     await syncRemote();
+    if (pending || conflict) throw new Error('Облако не приняло копию. Локальные данные сохранены.');
   }
 
-  return { init, save, sync, getRemote, useRemote, useLocal, info: () => ({ server, cloud: !!cloud, localOnly, conflict, revision, pending }) };
+  return { init, save, sync, getRemote, useRemote, useLocal, info: () => ({ server, cloud: !!cloud, demo: !!cloud?.demo, localOnly, conflict, revision, pending }) };
 })();
