@@ -65,9 +65,10 @@ const SpaceCloud = (() => {
       detail:method==='GET'?'Получаем записи…':'Отправляем записи…'
     }));
     const url=new URL(config.url.replace(/\/$/,'')+'/rest/v1/space_snapshots');
-    url.searchParams.set('select',method==='GET'?'revision,state':'revision');
+    const revisionOnly=filters.revisionOnly===true;
+    url.searchParams.set('select',method==='GET'&&!revisionOnly?'revision,state':'revision');
     if(method!=='POST') url.searchParams.set('user_id','eq.'+user.id);
-    for(const [key,value] of Object.entries(filters)) url.searchParams.set(key,'eq.'+value);
+    for(const [key,value] of Object.entries(filters)) if(key!=='revisionOnly') url.searchParams.set(key,'eq.'+value);
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),60000);
     try {
@@ -80,7 +81,8 @@ const SpaceCloud = (() => {
       const data=await response.json();
       if(!response.ok) {
         if(data.code==='23505') return {conflict:true};
-        throw new Error('Облако '+response.status+': '+(data.message||'обмен не выполнен.'));
+        const stage=method==='GET'?'чтение':'сохранение';
+        throw new Error('Облако '+response.status+' · '+stage+': '+(data.message||'обмен не выполнен.'));
       }
       return {row:Array.isArray(data)?data[0]:data};
     } catch(error) {
@@ -94,6 +96,10 @@ const SpaceCloud = (() => {
   async function read() {
     const {row}=await snapshots('GET');
     return row || { revision:0, state:null };
+  }
+  async function readRevision() {
+    const {row}=await snapshots('GET',{revisionOnly:true});
+    return row?.revision||0;
   }
 
   async function write(revision, state) {
@@ -125,5 +131,5 @@ const SpaceCloud = (() => {
       return 'Браузер не смог связаться с облаком. Проверь интернет и попробуй открыть приложение в Chrome.';
     } finally {clearTimeout(timer);}
   }
-  return { ready, read, write, signOut, connectionMessage, userId: () => user?.id };
+  return { ready, read, readRevision, write, signOut, connectionMessage, userId: () => user?.id };
 })();

@@ -1,7 +1,7 @@
-const CACHE = 'moe-prostranstvo-cloud-v22';
-const FILES = ['./', './index.html', './styles.css?v=22', './app.js?v=22', './storage.js?v=22', './manifest.json', './assets/botanical.jpeg', './assets/inspiration.jpeg', './assets/scrapbook-hero.webp', './assets/panda-moods.webp', './assets/bamboo-wallpaper.webp', './assets/sticker-magnolia.webp', './assets/sticker-knot.webp', './assets/sticker-lotus.webp', './assets/sticker-doll.webp', './assets/phone-tiger.webp', './assets/phone-panda.webp', './assets/phone-inkflower.webp', './assets/phone-bamboo-accent.webp'];
-FILES.push('./install.js?v=22', './note-blocks.js?v=22', './appearance.js?v=22', './startup.js?v=22', './assets/icon-192.png', './assets/icon-512.png');
-FILES.push('./vendor/supabase.js?v=22', './cloud-config.js?v=22', './cloud.js?v=22');
+const CACHE = 'moe-prostranstvo-cloud-v23';
+const FILES = ['./', './index.html', './styles.css?v=23', './app.js?v=23', './storage.js?v=23', './manifest.json', './assets/botanical.jpeg', './assets/inspiration.jpeg', './assets/scrapbook-hero.webp', './assets/panda-moods.webp', './assets/bamboo-wallpaper.webp', './assets/sticker-magnolia.webp', './assets/sticker-knot.webp', './assets/sticker-lotus.webp', './assets/sticker-doll.webp', './assets/phone-tiger.webp', './assets/phone-panda.webp', './assets/phone-inkflower.webp', './assets/phone-bamboo-accent.webp'];
+FILES.push('./install.js?v=23', './note-blocks.js?v=23', './appearance.js?v=23', './startup.js?v=23', './assets/icon-192.png', './assets/icon-512.png');
+FILES.push('./vendor/supabase.js?v=23', './cloud-config.js?v=23', './cloud.js?v=23');
 self.addEventListener('install', event => event.waitUntil((async () => {
   const cache=await caches.open(CACHE);
   const essentials=FILES.filter(path=>!path.includes('/assets/'));

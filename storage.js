@@ -103,6 +103,10 @@ const SpaceStorage = (() => {
     if (!response.ok) throw new Error('Сервер недоступен');
     return response.json();
   }
+  async function remoteRevision() {
+    if(cloud?.readRevision) return withDeadline(cloud.readRevision());
+    return null;
+  }
   async function initialRemoteRead() {
     let timer;
     try {
@@ -248,6 +252,14 @@ const SpaceStorage = (() => {
     if (pending) await syncRemote();
     else {
       try {
+        if(base && revision>0 && JSON.stringify(state)===JSON.stringify(base)) {
+          const current=await remoteRevision();
+          if(current===revision && startedGeneration===generation) {
+            server=true;lastError='';
+            status('Сохранено на устройстве и сервере');
+            return state;
+          }
+        }
         const remote = await remoteRead();
         if (startedGeneration !== generation) return state;
         server = true;
@@ -297,6 +309,15 @@ const SpaceStorage = (() => {
   function syncBoth() {
     const operation=writeQueue.catch(()=>{}).then(async()=>{
       if(localOnly) throw new Error('Для обмена открой опубликованную версию.');
+      if(base && revision>0 && await remoteRevision()===revision) {
+        if(JSON.stringify(state)!==JSON.stringify(base)) {
+          pending=true;conflict=false;
+          await persist();
+          await syncRemote();
+          if(pending||conflict||!server) throw new Error(lastError||'Не удалось отправить записи.');
+        } else {server=true;lastError='';}
+        return state;
+      }
       const remote=await remoteRead();
       const started=generation;
       if(!remote.state) {
