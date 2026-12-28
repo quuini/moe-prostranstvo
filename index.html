@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5eb">
   <title>Моё пространство</title>
-  <link rel="stylesheet" href="styles.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=15">
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="assets/icon-192.png">
 </head>
 <body>
-  <script src="startup.js?v=14"></script>
+  <script src="startup.js?v=15"></script>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#home" aria-label="Моё пространство, главная"><span class="brand-mark">❋</span><span>Моё<br><strong>пространство</strong></span></a>
@@ -20,20 +20,20 @@
       <div class="side-bottom"><button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span> Настройки</button><button class="nav-item" data-page="trash"><span class="nav-icon">♧</span> Корзина</button><div class="storage-info"><span class="status-dot"></span><span id="storage-status">Открываем хранилище…</span></div></div>
     </aside>
     <main class="workspace" id="workspace">
-      <header class="topbar"><button class="icon-button mobile-menu" data-action="menu" aria-label="Меню">☰</button><span class="breadcrumb" id="breadcrumb">Моё пространство / Главная</span><button class="search-trigger" data-action="search"><span>⌕</span><span>Поиск по всему пространству</span><kbd>Ctrl K</kbd></button><button class="icon-button notification-button" data-page="notifications" aria-label="Уведомления">♧<span class="notification-dot" id="notification-dot" hidden></span></button><button class="avatar" data-page="settings" title="Настройки">М</button></header>
+      <header class="topbar"><button class="icon-button mobile-menu" data-action="menu" aria-label="Меню">☰</button><span class="breadcrumb" id="breadcrumb">Моё пространство / Главная</span><button class="search-trigger" data-action="search"><span>⌕</span><span>Поиск по всему пространству</span><kbd>Ctrl K</kbd></button><button class="icon-button notification-button" data-page="notifications" aria-label="Уведомления">♧<span class="notification-dot" id="notification-dot" hidden></span></button><button id="manual-sync" class="secondary manual-sync" data-action="sync" title="Обмен с другим устройством" aria-label="Синхронизировать">↻ Синхронизировать</button><button class="avatar" data-page="settings" title="Настройки">М</button></header>
       <section id="content" class="page" aria-live="polite"></section>
     </main>
   </div>
   <dialog id="modal"><div class="modal-head"><h2 id="modal-title"></h2><button class="icon-button" data-action="close" aria-label="Закрыть">✕</button></div><div id="modal-body"></div></dialog>
   <div id="toast" role="status" class="toast" hidden></div>
   <input id="import-input" type="file" accept=".json,application/json" hidden>
-  <script src="vendor/supabase.js?v=14"></script>
-  <script src="cloud-config.js?v=14"></script>
-  <script src="cloud.js?v=14"></script>
-  <script src="storage.js?v=14"></script>
-  <script src="note-blocks.js?v=14"></script>
-  <script src="appearance.js?v=14"></script>
-  <script src="app.js?v=14"></script>
-  <script src="install.js?v=14"></script>
+  <script src="vendor/supabase.js?v=15"></script>
+  <script src="cloud-config.js?v=15"></script>
+  <script src="cloud.js?v=15"></script>
+  <script src="storage.js?v=15"></script>
+  <script src="note-blocks.js?v=15"></script>
+  <script src="appearance.js?v=15"></script>
+  <script src="app.js?v=15"></script>
+  <script src="install.js?v=15"></script>
 </body>
 </html>

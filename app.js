@@ -647,7 +647,7 @@ document.addEventListener('click',event=>{
     case 'template-delete':if(confirm('Удалить шаблон?')){state.templates=state.templates.filter(item=>item.id!==id);save();showTemplates();}break;
     case 'export':exportData();break;
     case 'import':$('#import-input').click();break;
-     case 'sync':SpaceStorage.sync().then(value=>{if(value)state=normalizeState(value);const info=SpaceStorage.info();toast(info.conflict?'Есть разные версии. Открой разрешение конфликта.':info.pending?'На устройстве сохранено · обмен ещё не завершён':'Обмен завершён');render();}).catch(error=>toast(error.message));break;
+     case 'sync':runManualSync();break;
     case 'conflict':conflictDialog();break;
     case 'wellness-export':wellnessExport();break;
     case 'dismiss':{const record=getRecord(id);if(record){record.dismissed=true;save();}break;}
@@ -655,6 +655,28 @@ document.addEventListener('click',event=>{
 });
 document.addEventListener('change',event=>{if(event.target.id==='wellness-date-filter'){wellnessDateFilter=event.target.value||'all';render();}if(event.target.dataset.setting){state.settings[event.target.dataset.setting]=event.target.checked;save();}});
 window.addEventListener('space-sync',event=>{if(event.detail&&!editorDirty){state=normalizeState(event.detail);render();}});
+let manualSyncRunning=false;
+async function runManualSync(){
+  if(manualSyncRunning)return;
+  if(modal.open||editorDirty){toast('Сначала закрой редактор записи.');return;}
+  manualSyncRunning=true;
+  const buttons=[...document.querySelectorAll('[data-action="sync"]')];
+  buttons.forEach(button=>{button.disabled=true;});
+  const top=document.getElementById('manual-sync');
+  if(top)top.textContent='Обмен…';
+  const generation=saveGeneration;
+  try{
+    const value=await SpaceStorage.syncBoth();
+    const info=SpaceStorage.info();
+    if(value&&generation===saveGeneration&&!editorDirty){state=normalizeState(value);render();}
+    toast(info.conflict?'Обмен остановлен: записи изменились на обоих устройствах.':info.pending||!info.server?'Обмен не завершён. Данные сохранены на устройстве.':'Обмен завершён. Данные актуальны.');
+  }catch(error){toast(error.message||'Нет связи с облаком. Данные сохранены на устройстве.');}
+  finally{
+    manualSyncRunning=false;
+    document.querySelectorAll('[data-action="sync"]').forEach(button=>{button.disabled=false;});
+    if(top)top.textContent='↻ Синхронизировать';
+  }
+}
 let refreshingSpace = false;
 async function refreshSpace() {
   const info = SpaceStorage.info();

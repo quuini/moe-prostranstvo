@@ -157,7 +157,7 @@ const SpaceStorage = (() => {
       pending = generation !== sentGeneration;
       await persist();
       status(pending ? 'На устройстве сохранено · ожидает обмена' : 'Сохранено на устройстве и сервере');
-    } catch { status(cloud ? 'На устройстве сохранено · облачный обмен недоступен' : 'Сохранено на устройстве · офлайн'); }
+    } catch { server=false; status(cloud ? 'На устройстве сохранено · облачный обмен недоступен' : 'Сохранено на устройстве · офлайн'); }
   }
 
   async function init(defaultState, onStatus) {
@@ -245,13 +245,56 @@ const SpaceStorage = (() => {
           }
         }
         status('Сохранено на устройстве и сервере');
-      } catch { status(cloud ? 'На устройстве · облачный обмен недоступен' : 'Сохранено на устройстве · офлайн'); }
+      } catch { server=false; status(cloud ? 'На устройстве · облачный обмен недоступен' : 'Сохранено на устройстве · офлайн'); }
     }
     return state;
   }
   function sync(canApply) {
     const operation = writeQueue.catch(() => {}).then(() => performSync(canApply));
     writeQueue = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+  function syncBoth() {
+    const operation=writeQueue.catch(()=>{}).then(async()=>{
+      if(localOnly) throw new Error('Для обмена открой опубликованную версию.');
+      if(!conflict) await performSync();
+      if(!conflict) return state;
+      const remote=await remoteRead();
+      if(!remote.state) throw new Error('В облаке нет копии. Данные устройства сохранены.');
+      const started=generation;
+      await backup('Перед ручным объединением');
+      if(started!==generation) throw new Error('Записи изменились. Повтори обмен.');
+      let merged=mergeCopies(base,state,remote.state);
+      if(!merged) {
+        // Without a common copy, keep both versions of differing records.
+        merged={...remote.state,...state,settings:{...remote.state.settings,...state.settings}};
+        for(const key of ['records','folders','tags','templates','extraSections']) {
+          const theirs=Array.isArray(remote.state[key])?remote.state[key]:[];
+          const ours=Array.isArray(state[key])?state[key]:[];
+          const byId=new Map(theirs.map(item=>[item.id,structuredClone(item)]));
+          for(const item of ours) {
+            const other=byId.get(item.id);
+            if(!other || JSON.stringify(other)===JSON.stringify(item)) byId.set(item.id,structuredClone(item));
+            else if(key==='records') {
+              const copy=structuredClone(item);
+              copy.id=item.id+'-copy-'+revision;
+              byId.set(copy.id,copy);
+            } else byId.set(item.id,structuredClone(item));
+          }
+          merged[key]=[...byId.values()];
+        }
+      }
+      state=merged;
+      revision=remote.revision;
+      base=structuredClone(remote.state);
+      conflict=false;
+      pending=true;
+      generation++;
+      await persist();
+      await syncRemote();
+      return state;
+    });
+    writeQueue=operation.then(()=>undefined,()=>undefined);
     return operation;
   }
   async function getRemote() { return remoteRead(); }
@@ -285,5 +328,5 @@ const SpaceStorage = (() => {
     if (pending || conflict) throw new Error('Облако не приняло копию. Локальные данные сохранены.');
   }
 
-  return { init, save, sync, getRemote, useRemote, useLocal, getRecovery, info: () => ({ server, cloud: !!cloud, demo: !!cloud?.demo, localOnly, conflict, revision, pending }) };
+  return { init, save, sync, syncBoth, getRemote, useRemote, useLocal, getRecovery, info: () => ({ server, cloud: !!cloud, demo: !!cloud?.demo, localOnly, conflict, revision, pending }) };
 })();
