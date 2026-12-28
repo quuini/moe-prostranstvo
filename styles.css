@@ -104,6 +104,29 @@ body{background-color:var(--bg)}
 .cloud-login input { width: 100%; }
 .cloud-message { min-height: 1.3em; }
 /* Photos, playback controls and checkboxes inside notes. */
+.note-media-block.note-photo{display:block;position:relative;max-width:100%;margin:12px auto;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;user-select:auto}
+.note-media-block.note-photo img{display:block;width:100%;height:auto;max-width:100%;max-height:none;object-fit:contain;margin:0;border:0;border-radius:0;cursor:zoom-in}
+.note-media-block.note-photo-left{float:left;margin:6px 16px 10px 0}
+.note-media-block.note-photo-right{float:right;margin:6px 0 10px 16px}
+.note-media-block.note-photo-framed img{border:3px solid var(--line);padding:4px;background:var(--paper)}
+.note-photo .note-media-remove{display:none}
+.note-photo-menu-button,.note-photo-resize{position:absolute;z-index:2;opacity:0;touch-action:none}
+.note-photo:hover .note-photo-menu-button,.note-photo:focus-within .note-photo-menu-button,.note-photo:hover .note-photo-resize,.note-photo:focus-within .note-photo-resize{opacity:1}
+.note-photo-menu-button{top:6px;right:6px;background:#242424a8;color:white;border-radius:20px;width:32px;height:32px;font-size:20px;line-height:1}
+.note-photo-resize{bottom:0;right:0;width:19px;height:19px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 45%,#fff 46%,#fff 53%,#536745 54%,#536745 65%,transparent 66%)}
+.note-photo-right .note-photo-resize{right:auto;left:0;cursor:nesw-resize;transform:scaleX(-1)}
+.note-photo-menu{position:absolute;top:40px;right:5px;z-index:4;display:flex;flex-direction:column;min-width:145px;background:var(--paper);border:1px solid var(--line);box-shadow:0 6px 20px #0003;border-radius:8px;padding:4px}
+.note-photo-menu button{padding:7px 10px;text-align:left;border-radius:5px;white-space:nowrap;font-size:12px}
+.note-photo-menu button:hover,.note-photo-menu button[aria-pressed=true]{background:var(--tint)}
+.note-drag-handle{touch-action:none}
+.note-lightbox{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#111;color:white;overflow:hidden}
+.note-lightbox::backdrop{background:#111;backdrop-filter:none}
+.note-lightbox-stage{width:100%;height:100%;display:flex;align-items:center;justify-content:center;overflow:auto;overscroll-behavior:contain}
+.note-lightbox-stage img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;cursor:zoom-in}
+.note-lightbox-stage.zoomed{display:block;text-align:center}
+.note-lightbox-stage.zoomed img{max-width:none;max-height:none;width:200%;height:auto;cursor:zoom-out}
+.note-lightbox-close{position:absolute;top:max(14px,env(safe-area-inset-top));right:16px;width:42px;height:42px;border-radius:50%;background:#0009;color:white;font-size:21px}
+@media(hover:none){.note-photo-menu-button,.note-photo-resize{opacity:1}}
 .note-photo-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}
 .note-photo-tools input[type=range]{width:min(45%,180px);min-height:0;padding:0;accent-color:var(--green)}
 .note-drag-handle{touch-action:none;cursor:grab;font-size:12px;padding:5px 8px;border:1px solid var(--line);border-radius:7px}

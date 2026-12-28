@@ -9,7 +9,7 @@ function dateKey(date) { return `${date.getFullYear()}-${String(date.getMonth()+
 function fromDate(value) { const [y,m,d] = String(value).split('-').map(Number); return new Date(y,m-1,d); }
 function formatDate(value) { return value ? fromDate(value).toLocaleDateString('ru-RU',{day:'numeric',month:'long'}) : 'Без даты'; }
 const money = value => new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(Number(value)||0);
-const plain = html => { const node = document.createElement('div'); node.innerHTML = sanitize(html || ''); return (node.textContent || '').replace(/\[\[(?:media:[a-zA-Z0-9_-]+(?::\d{1,3})?|check:[01])\]\]/g,''); };
+const plain = html => { const node = document.createElement('div'); node.innerHTML = sanitize(html || ''); return (node.textContent || '').replace(/\[\[(?:media:[a-zA-Z0-9_-]+(?::\d{1,3}(?::(?:left|center|right):[01])?)?|check:[01])\]\]/g,''); };
 const linksAllowed = /^(https?:|mailto:)/i;
 function sanitize(html) {
   const tree = new DOMParser().parseFromString(String(html || ''),'text/html');
