@@ -305,7 +305,9 @@ const SpaceStorage = (() => {
         pending=true;
         await persist();
         await syncRemote();
-        if(pending||conflict||!server) throw new Error('Не удалось отправить данные. Копия устройства сохранена.');
+        if(pending||conflict||!server) throw new Error(lastError || (conflict
+          ? 'Обнаружены разные версии записей.'
+          : 'Не удалось отправить данные. Копия устройства сохранена.'));
         return state;
       }
       if(JSON.stringify(state)===JSON.stringify(remote.state)) {
@@ -346,7 +348,9 @@ const SpaceStorage = (() => {
       generation++;
       await persist();
       if(pending) await syncRemote();
-      if(pending||conflict||!server) throw new Error('Обмен не завершён. Копия устройства сохранена.');
+      if(pending||conflict||!server) throw new Error(lastError || (conflict
+        ? 'Обнаружены разные версии записей. Копия устройства сохранена.'
+        : 'Обмен не завершён. Копия устройства сохранена.'));
       return state;
     });
     writeQueue=operation.then(()=>undefined,()=>undefined);

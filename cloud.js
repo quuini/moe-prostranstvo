@@ -65,7 +65,7 @@ const SpaceCloud = (() => {
       detail:method==='GET'?'Получаем записи…':'Отправляем записи…'
     }));
     const url=new URL(config.url.replace(/\/$/,'')+'/rest/v1/space_snapshots');
-    url.searchParams.set('select','revision,state');
+    url.searchParams.set('select',method==='GET'?'revision,state':'revision');
     if(method!=='POST') url.searchParams.set('user_id','eq.'+user.id);
     for(const [key,value] of Object.entries(filters)) url.searchParams.set(key,'eq.'+value);
     const controller=new AbortController();
@@ -80,7 +80,7 @@ const SpaceCloud = (() => {
       const data=await response.json();
       if(!response.ok) {
         if(data.code==='23505') return {conflict:true};
-        throw new Error(data.message||'Облачный обмен не выполнен.');
+        throw new Error('Облако '+response.status+': '+(data.message||'обмен не выполнен.'));
       }
       return {row:Array.isArray(data)?data[0]:data};
     } catch(error) {
