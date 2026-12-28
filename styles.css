@@ -172,3 +172,11 @@ body.has-custom-wallpaper{background-image:linear-gradient(#f4efe466,#f4efe466),
 .note-photo-viewer{width:min(95vw,1100px);max-width:95vw;max-height:95dvh;padding:12px}
 .note-photo-viewer img{display:block;max-width:100%;max-height:80dvh;object-fit:contain;margin:8px auto 0}
 .note-photo-viewer button{display:flex;margin-left:auto}
+
+/* Decorative stickers on section pages */
+.page{position:relative}
+.page:has(.section-decal-top) .page-head{padding-right:84px}
+.section-decal{position:absolute;object-fit:contain;pointer-events:none;user-select:none;z-index:2;filter:drop-shadow(1px 2px 2px #62533930)}
+.section-decal-top{top:12px;right:28px;width:68px;height:68px;transform:rotate(9deg)}
+.section-decal-lower{top:165px;left:2px;width:40px;height:40px;transform:rotate(-18deg)}
+@media(max-width:800px){.page:has(.section-decal-top) .page-head{padding-right:48px}.section-decal-top{top:10px;right:10px;width:42px;height:42px}.section-decal-lower{display:none}}

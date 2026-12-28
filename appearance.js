@@ -27,7 +27,8 @@ function artworkValue(art,kind,key){
   if(kind==='wallpaper'||kind==='homeBanner')return art[kind]===undefined?artworkDefaults[kind]:art[kind];
   if(kind==='stickers')return art.stickers[key]===undefined?artworkDefaults.stickers[key]:art.stickers[key];
   if(kind==='sectionBanners')return art.sectionBanners[key]===undefined?(artworkDefaults.sectionBanners[key]||artworkDefaults.homeBanner):art.sectionBanners[key];
-  return art.sectionStickers[key]===undefined?artworkDefaults.stickers.inkflower:art.sectionStickers[key];
+  const sectionDefaults={notes:'magnolia',tasks:'lotus',projects:'knot',calendar:'magnolia',finance:'knot',collections:'lotus',wishes:'magnolia',wellness:'inkflower',inbox:'lotus',favorites:'magnolia',media:'doll',trash:'inkflower',notifications:'knot'};
+  return art.sectionStickers[key]===undefined?artworkDefaults.stickers[sectionDefaults[key]||'inkflower']:art.sectionStickers[key];
 }
 function updateArtwork(kind,key,value){
   document.querySelectorAll('[data-art-group]').forEach(group=>group.open?artworkOpen.add(group.dataset.artGroup):artworkOpen.delete(group.dataset.artGroup));
@@ -92,13 +93,15 @@ function prepareAppearance(){
     else if(art.stickers[key])element.style.backgroundImage='url("'+value+'")';
   }
   if(page!=='home'&&page!=='settings'){
-    const header=document.querySelector('#content .page-head');
-    if(header){
-      const artBox=document.createElement('div');artBox.className='section-artwork';artBox.setAttribute('aria-hidden','true');
-      const banner=artworkValue(art,'sectionBanners',page), sticker=artworkValue(art,'sectionStickers',page);
-      if(banner){const image=document.createElement('img');image.className='section-artwork-banner';image.src=banner;image.alt='';artBox.append(image);}
-      if(sticker){const image=document.createElement('img');image.className='section-artwork-sticker';image.src=sticker;image.alt='';artBox.append(image);}
-      header.append(artBox);
+    const content=document.querySelector('#content');
+    const sticker=artworkValue(art,'sectionStickers',page);
+    if(content && sticker){
+      for(const position of ['top','lower']){
+        const image=document.createElement('img');
+        image.className='section-decal section-decal-'+position;
+        image.src=sticker;image.alt='';image.setAttribute('aria-hidden','true');
+        content.append(image);
+      }
     }
     const banner=art.sectionBanners[page];
     if(banner)document.querySelectorAll('.wellness-cover-art,.finance-balance-art').forEach(element=>{
@@ -116,7 +119,7 @@ function prepareAppearance(){
     stickers.append(artworkControl(label,'stickers',key));
   }
   details.append(stickers);
-  const sections=document.createElement('details');sections.dataset.artGroup='sections';sections.open=artworkOpen.has('sections');sections.innerHTML='<summary>Картинки разделов</summary>';
+  const sections=document.createElement('details');sections.dataset.artGroup='sections';sections.open=artworkOpen.has('sections');sections.innerHTML='<summary>Декор разделов</summary>';
   const select=document.createElement('select');select.setAttribute('aria-label','Раздел');
   for(const [key,label] of Object.entries({...Object.fromEntries(Object.entries(pages).filter(([key])=>!['home','settings'].includes(key)).map(([key,value])=>[key,value[0]])),...Object.fromEntries(state.extraSections.map(item=>[item.id,item.name]))})){
     const option=document.createElement('option');option.value=key;option.textContent=label;select.append(option);
@@ -126,7 +129,7 @@ function prepareAppearance(){
   appearanceSection=select.value;
   const controls=document.createElement('div');
   const refresh=()=>{
-    controls.replaceChildren(artworkControl('Картинка раздела','sectionBanners',appearanceSection,true),artworkControl('Декор раздела','sectionStickers',appearanceSection));
+    controls.replaceChildren(artworkControl('Декор раздела','sectionStickers',appearanceSection));
   };
   select.onchange=()=>{appearanceSection=select.value;refresh();};
   sections.append(select,controls);refresh();details.append(sections);panel.append(details);
